@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from pathlib import Path
 from logging.handlers import RotatingFileHandler
 
 import discord
@@ -105,7 +106,8 @@ def setup_logging() -> None:
     formatter = logging.Formatter(
         "{asctime} - {levelname} - {name} - {message}", style="{", datefmt="%Y-%m-%d %H:%M:%S"
     )
-    file_handler = RotatingFileHandler("bot.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    log_file = Path(__file__).with_name("bot.log")  # Next to bot.py, whichever folder the bot is started from
+    file_handler = RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
     console_handler = logging.StreamHandler()
     root = logging.getLogger()
     root.setLevel(logging.INFO)
