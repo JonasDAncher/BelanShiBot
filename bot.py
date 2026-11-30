@@ -57,14 +57,17 @@ class BelanShiBot(commands.Bot):
         command_scopes.apply(self.tree, config.COMMAND_SCOPES)  # Where each command goes (commands.toml)
 
         if config.SYNC_COMMANDS:
-            await self.tree.sync()  # Global commands
+            synced = await self.tree.sync()  # Global commands
+            log.info("Discord confirmed global commands: %s", _names(synced))
             # Every server in commands.toml is synced, also ones with no commands left, so removed ones disappear
             for guild_id in sorted(config.COMMAND_SCOPES.known_guild_ids()):
                 try:
-                    await self.tree.sync(guild=discord.Object(id=guild_id))
+                    synced = await self.tree.sync(guild=discord.Object(id=guild_id))
+                    log.info("Discord confirmed commands for server %s: %s", guild_id, _names(synced))
                 except discord.HTTPException as e:  # e.g. the bot is not in that server
                     log.warning("Could not sync commands to server %s: %s", guild_id, e)
-            log.info("Synced application commands")
+        else:
+            log.warning("SYNC_COMMANDS is off: Discord keeps whatever commands were registered before")
 
     async def close(self) -> None:
         await super().close()
@@ -86,6 +89,10 @@ class BelanShiBot(commands.Bot):
             await interaction.followup.send(message, ephemeral=True)
         else:
             await interaction.response.send_message(message, ephemeral=True)
+
+
+def _names(commands: list[app_commands.AppCommand]) -> str:
+    return ", ".join(f"/{c.name}" for c in commands) or "(none)"
 
 
 def setup_logging() -> None:
