@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 UTC = timezone.utc
@@ -70,6 +70,46 @@ def parse_time(text: str) -> int:
     return hour * 60 + minute
 
 
+_MONTHS = {name: i for i, name in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), start=1)}
+
+
+def parse_date(text: str, today: date) -> date:
+    """'03.12' / '3/12/2026' / '2026-12-03' / '3 dec' / 'thu' / 'today' / 'tomorrow' -> a date on or after today.
+
+    Day-first like in Europe. Without a year, the next such date is used (so '05.01' in December is next January).
+    """
+    s = text.lower().strip()
+    if s in ("today", "tonight"):
+        return today
+    if s == "tomorrow":
+        return today + timedelta(days=1)
+    if s in _ALIASES:  # A weekday name: the next one, today included
+        return today + timedelta(days=(_ALIASES[s] - today.weekday()) % 7)
+
+    year: int | None = None
+    if m := re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})", s):
+        year, month, day = int(m[1]), int(m[2]), int(m[3])
+    elif m := re.fullmatch(r"(\d{1,2})\s*[./-]\s*(\d{1,2})(?:\s*[./-]\s*(\d{2}|\d{4}))?\.?", s):
+        day, month = int(m[1]), int(m[2])
+        year = None if m[3] is None else int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+    elif (m := re.fullmatch(r"(\d{1,2})\.?\s*([a-z]{3})[a-z]*\.?(?:\s+(\d{4}))?", s)) and m[2] in _MONTHS:
+        day, month = int(m[1]), _MONTHS[m[2]]
+        year = int(m[3]) if m[3] else None
+    else:
+        raise ScheduleError("Date must look like 03.12, 3/12/2026, 2026-12-03, 3 dec, thu or tomorrow")
+
+    try:
+        result = date(year or today.year, month, day)
+        if year is None and result < today:
+            result = date(today.year + 1, month, day)
+    except ValueError:
+        raise ScheduleError(f"'{text.strip()}' isn't a real date") from None
+    if result < today:
+        raise ScheduleError("That date has already passed")
+    return result
+
+
 def parse_duration(text: str) -> int:
     """'2h30m' / '2.5h' / '150m' / '2:30' / '2' (hours) / '90' (minutes) -> minutes (1..1440)."""
     s = text.lower().strip().replace(",", ".")
@@ -98,6 +138,11 @@ def format_days(mask: int) -> str:
 
 def format_start(minute_of_day: int) -> str:
     return f"{minute_of_day // 60:02d}:{minute_of_day % 60:02d}"
+
+
+def local_datetime(day: date, minute_of_day: int, tz_name: str) -> datetime:
+    """A wall-clock date and time in `tz_name`, converted to UTC."""
+    return datetime.combine(day, time(minute_of_day // 60, minute_of_day % 60), tzinfo=ZoneInfo(tz_name)).astimezone(UTC)
 
 
 def format_duration(minutes: int) -> str:

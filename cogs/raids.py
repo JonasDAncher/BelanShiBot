@@ -16,6 +16,7 @@ from raids.schedule import UTC, format_days, format_duration, format_start, occu
 from raids.service import RaidService
 from utils import send_temp
 from views.raid import ConfirmView, RaidForm, RaidFormModal
+from views.raid_builder import RaidBuilderState, RaidBuilderView, builder_content, builder_embed
 
 log = logging.getLogger(__name__)
 
@@ -126,13 +127,14 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
     @app_commands.command(name="create", description="Create a recurring raid sign-up (officers & admins)")
     @raid_manager_only()
     @app_commands.describe(
-        min_item_level="Minimum item level (0 = no minimum)",
+        min_item_level="Minimum item level (0 = no minimum). Leave all options empty for the step-by-step builder",
         enchants="Are enchants required?",
         consumables="Are consumables required?",
         channel="Where to post the sign-up (default: this channel)",
     )
-    async def create(self, interaction: discord.Interaction, min_item_level: MinIlvl = 0, enchants: bool = False,
-                     consumables: bool = False, channel: Optional[discord.TextChannel] = None) -> None:
+    async def create(self, interaction: discord.Interaction, min_item_level: Optional[MinIlvl] = None,
+                     enchants: Optional[bool] = None, consumables: Optional[bool] = None,
+                     channel: Optional[discord.TextChannel] = None) -> None:
         target = channel or interaction.channel
         if not isinstance(target, discord.TextChannel):
             await send_temp(interaction, "Please pick a normal text channel with the `channel` option.")
@@ -142,10 +144,47 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
             await send_temp(interaction, f"I need **View Channel**, **Send Messages** and **Embed Links** in {target.mention}.")
             return
 
+        if min_item_level is None and enchants is None and consumables is None and channel is None:
+            await self._open_builder(interaction, target)
+            return
+
         async def handler(inter: discord.Interaction, form: RaidForm) -> None:
-            await self._create(inter, form, target, min_item_level or None, enchants, consumables)
+            await self._create(inter, form, target, min_item_level or None, bool(enchants), bool(consumables))
 
         await interaction.response.send_modal(RaidFormModal(title="Create a raid", handler=handler))
+
+    async def _create_and_post(self, interaction: discord.Interaction, channel_id: int, timezone: str,
+                               draft: RaidDraft, start: datetime, end: datetime) -> discord.Message | None:
+        """Save a new raid and post its sign-up. Returns None (and saves nothing) if posting fails."""
+        event_id = await self.repo.create_event(
+            guild_id=interaction.guild_id, channel_id=channel_id, timezone=timezone,
+            draft=draft, start=start, end=end, user_id=interaction.user.id,
+        )
+        event = await self.repo.get_event(event_id)
+        try:
+            message = await self.service.post(event)
+        except discord.HTTPException:
+            log.exception("Could not post raid #%s in channel %s", event_id, channel_id)
+            await self.repo.delete_event(event_id, interaction.guild_id)
+            return None
+        log.info("Raid #%s created in guild %s by %s", event_id, interaction.guild_id, interaction.user)
+        return message
+
+    async def _open_builder(self, interaction: discord.Interaction, channel: discord.TextChannel) -> None:
+        settings = await self.repo.get_settings(interaction.guild_id)
+        state = RaidBuilderState(timezone=settings.timezone, channel_id=channel.id)
+        await interaction.response.send_message(
+            builder_content(state), embed=builder_embed(state),
+            view=RaidBuilderView(interaction.user.id, state, self._publish_from_builder), ephemeral=True,
+        )
+
+    async def _publish_from_builder(self, interaction: discord.Interaction, state: RaidBuilderState) -> str | None:
+        """Publish button: save the draft and post the public sign-up. Returns its link, or None on failure."""
+        draft = RaidDraft(state.title, state.description, state.min_item_level, state.enchants_required,
+                          state.consumables_required, state.start_minute, state.duration_minutes, state.weekdays)
+        message = await self._create_and_post(interaction, state.channel_id, state.timezone, draft,
+                                              state.first_start, state.first_end)
+        return None if message is None else message.jump_url
 
     async def _create(self, interaction: discord.Interaction, form: RaidForm, channel: discord.TextChannel,
                       min_item_level: int | None, enchants: bool, consumables: bool) -> None:
@@ -155,19 +194,10 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
                                    settings.timezone, datetime.now(UTC))
         draft = RaidDraft(form.title, form.description, min_item_level, enchants, consumables,
                           form.start_minute, form.duration_minutes, form.weekdays)
-        event_id = await self.repo.create_event(
-            guild_id=interaction.guild_id, channel_id=channel.id, timezone=settings.timezone,
-            draft=draft, start=start, end=end, user_id=interaction.user.id,
-        )
-        event = await self.repo.get_event(event_id)
-        try:
-            message = await self.service.post(event)
-        except discord.HTTPException:
-            log.exception("Could not post raid #%s in channel %s", event_id, channel.id)
-            await self.repo.delete_event(event_id, interaction.guild_id)
+        message = await self._create_and_post(interaction, channel.id, settings.timezone, draft, start, end)
+        if message is None:
             await interaction.followup.send("I couldn't post in that channel, so nothing was created.", ephemeral=True)
             return
-        log.info("Raid #%s created in guild %s by %s", event_id, interaction.guild_id, interaction.user)
         await interaction.followup.send(
             f"✅ Raid created: {message.jump_url}\n"
             f"-# Start time was read as `{settings.timezone}` time. Change it with `/raid setup`.",
