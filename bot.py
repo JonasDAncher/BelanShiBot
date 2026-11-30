@@ -77,6 +77,12 @@ class BelanShiBot(commands.Bot):
     async def on_ready(self) -> None:
         log.info("%s successfully logged in with ID: %s", self.user, self.user.id)
 
+    async def on_interaction(self, interaction: discord.Interaction) -> None:
+        """Log every slash command that reaches this process (helps when Discord says "did not respond")."""
+        if interaction.type is discord.InteractionType.application_command:
+            log.info("Received /%s from %s in server %s", (interaction.data or {}).get("name"),
+                     interaction.user, interaction.guild_id)
+
     async def on_tree_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError) -> None:
         if isinstance(error, app_commands.CheckFailure):  # NotRaidManager, MissingPermissions, ...
             message = str(error) or "You can't use that command."
