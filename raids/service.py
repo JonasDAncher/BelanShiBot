@@ -35,7 +35,11 @@ class RaidService:
         return message
 
     async def refresh(self, event: RaidEvent) -> None:
-        """Redraw the existing message (text and buttons) in place; post a new one if it has been deleted."""
+        """Redraw the existing message (text and buttons) in place; post a new one if it has been deleted.
+
+        If Discord refuses the edit (e.g. the message was posted in another message format by another
+        version of the bot), a fresh sign-up replaces it.
+        """
         if event.message_id is not None:
             channel = await self._channel(event)
             signups = await self.repo.get_signups(event.id, event.cycle)
@@ -45,6 +49,12 @@ class RaidService:
                 return
             except discord.NotFound:
                 pass
+            except discord.HTTPException as e:
+                if e.status != 400:
+                    raise
+                log.warning("Raid #%s: couldn't edit its sign-up (%s); posting a fresh one", event.id, e)
+                await self.repost(event)
+                return
         await self.post(event)
 
     async def refresh_names(self, event: RaidEvent) -> None:
