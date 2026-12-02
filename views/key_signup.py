@@ -1,4 +1,4 @@
-"""The sign-up message of a /key group: embed, content and persistent buttons."""
+"""The sign-up message of a /key group (embed, or the newer message format for /keytest) and its buttons."""
 from __future__ import annotations
 
 import re
@@ -43,14 +43,15 @@ def key_title(group: KeyGroup) -> str:
     return f"{_esc(group.creator_name)} wants to run {run_phrase(group, bold_any=False)}!"
 
 
-def build_key_embed(group: KeyGroup) -> discord.Embed:
-    """Everything is in the description: only there can Discord show # / ## heading sizes."""
-    level = group.key_level
+def key_colour(group: KeyGroup) -> int:
     if group.any_level:
-        color = 0x3498DB  # Any level: neutral blue
-    else:
-        color = 0x00FF00 if level < 5 else 0xFFFF00 if level <= 7 else 0xFF0000
+        return 0x3498DB  # Any level: neutral blue
+    level = group.key_level
+    return 0x00FF00 if level < 5 else 0xFFFF00 if level <= 7 else 0xFF0000
 
+
+def _role_lines(group: KeyGroup) -> list[str]:
+    """The TANK / HEALER / DPS section."""
     def single(role: Role, open_text: str) -> str:
         if group.capacity(role) == 0:
             return "❌ *Reserved*"
@@ -62,21 +63,51 @@ def build_key_embed(group: KeyGroup) -> discord.Embed:
         f"{taken[i][0]} # {i + 1}: {taken[i][1]}" if i < len(taken) else f"⚔️ # {i + 1}: *Open*"
         for i in range(DPS_SLOTS)
     ]
-    description = "\n".join([
-        f"# {key_title(group)}",
-        group.flavor_text,
+    return [
         "## **TANK**",
         single(Role.TANK, "🛡️ Tank open"),
         "## **HEALER**",
         single(Role.HEALER, "💚 Healer open"),
         "## **DPS**",
         *dps_lines,
-        DIVIDER,
-        f"{FLEX_EMOJI} Flex: sign up for several roles",
-    ])
-    embed = discord.Embed(description=description[:4096], color=color)
-    embed.set_footer(text="Want to receive pings? Use /roles and pick which!")
+    ]
+
+
+FLEX_HINT = f"{FLEX_EMOJI} Flex: sign up for several roles"
+PINGS_HINT = "Want to receive pings? Use /roles and pick which!"
+
+
+def build_key_embed(group: KeyGroup) -> discord.Embed:
+    """Everything is in the description: only there can Discord show # / ## heading sizes."""
+    description = "\n".join([f"# {key_title(group)}", group.flavor_text, *_role_lines(group), DIVIDER, FLEX_HINT])
+    embed = discord.Embed(description=description[:4096], color=key_colour(group))
+    embed.set_footer(text=PINGS_HINT)
     return embed
+
+
+def build_key_layout(group: KeyGroup, *, buttons: bool = True) -> ui.LayoutView:
+    """The same message in Discord's newer format: the ping line on top, a box with the group, then the buttons."""
+    view = ui.LayoutView(timeout=None)
+    if group.ping_text:
+        view.add_item(ui.TextDisplay(group.ping_text))
+    view.add_item(ui.Container(
+        ui.TextDisplay(f"# {key_title(group)}\n{group.flavor_text}"),
+        ui.TextDisplay("\n".join(_role_lines(group))),
+        ui.Separator(visible=True),
+        ui.TextDisplay(f"{FLEX_HINT}\n-# {PINGS_HINT}"),
+        accent_colour=key_colour(group),
+    ))
+    if buttons:
+        for row in key_button_rows(group):
+            view.add_item(ui.ActionRow(*row))
+    return view
+
+
+def key_message(group: KeyGroup) -> dict:
+    """Arguments for editing the group's message, in whichever format it was posted."""
+    if group.layout_v2:
+        return {"view": build_key_layout(group)}
+    return {"embed": build_key_embed(group), "view": KeyView(group)}
 
 
 def build_key_content(group: KeyGroup, roles: dict[str, discord.Role]) -> str:
@@ -159,23 +190,28 @@ class FlexOffButton(ui.DynamicItem[ui.Button], template=r"keyflexoff:(?P<group>[
         await interaction.client.keys.flex_off_from_message(interaction, self.group_id)
 
 
-class KeyView(ui.View):
+def key_button_rows(group: KeyGroup) -> list[list[KeyButton]]:
     """Row 1: TANK · HEALER · DPS · FLEX. Row 2: CANCEL · LOCK RUN."""
+    gid, locked = group.id, group.locked
+    lock = (KeyButton(gid, "lock", label="UN-LOCK", emoji="↩️", row=1) if locked
+            else KeyButton(gid, "lock", label="LOCK RUN", emoji="✅", row=1))
+    return [
+        [KeyButton(gid, "tank", label="TANK", emoji="🛡️", row=0, disabled=locked or group.tank_reserved),
+         KeyButton(gid, "healer", label="HEALER", emoji="💚", row=0, disabled=locked or group.healer_reserved),
+         KeyButton(gid, "dps", label="DPS", emoji="⚔️", row=0, disabled=locked or group.dps_reserved >= DPS_SLOTS),
+         KeyButton(gid, "flex", label="FLEX", emoji=FLEX_EMOJI, row=0, disabled=locked)],
+        [KeyButton(gid, "cancel", label="CANCEL", emoji="❌", row=1), lock],
+    ]
+
+
+class KeyView(ui.View):
+    """The buttons under an embed-format group."""
 
     def __init__(self, group: KeyGroup) -> None:
         super().__init__(timeout=None)
-        gid, locked = group.id, group.locked
-        self.add_item(KeyButton(gid, "tank", label="TANK", emoji="🛡️", row=0, disabled=locked or group.tank_reserved))
-        self.add_item(KeyButton(gid, "healer", label="HEALER", emoji="💚", row=0,
-                                disabled=locked or group.healer_reserved))
-        self.add_item(KeyButton(gid, "dps", label="DPS", emoji="⚔️", row=0,
-                                disabled=locked or group.dps_reserved >= DPS_SLOTS))
-        self.add_item(KeyButton(gid, "flex", label="FLEX", emoji=FLEX_EMOJI, row=0, disabled=locked))
-        self.add_item(KeyButton(gid, "cancel", label="CANCEL", emoji="❌", row=1))
-        if locked:
-            self.add_item(KeyButton(gid, "lock", label="UN-LOCK", emoji="↩️", row=1))
-        else:
-            self.add_item(KeyButton(gid, "lock", label="LOCK RUN", emoji="✅", row=1))
+        for row in key_button_rows(group):
+            for button in row:
+                self.add_item(button)
 
 
 class FlexOffView(ui.View):

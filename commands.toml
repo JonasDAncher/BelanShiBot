@@ -20,3 +20,4 @@ key   = "global"
 roles = "global"
 quiz  = ["test"]
 raid  = ["test"]   # Also needs the database (DB_* in .env)
+keytest = ["test"]  # /key in the newer message format (components-v2 branch)

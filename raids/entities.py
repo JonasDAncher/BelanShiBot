@@ -55,6 +55,7 @@ class RaidEvent:
     active: bool
     created_by: int
     updated_by: int
+    layout_v2: bool = False  # The sign-up message is in the newer message format
 
     @classmethod
     def from_row(cls, row: dict[str, Any]) -> "RaidEvent":
@@ -78,6 +79,7 @@ class RaidEvent:
             active=bool(row["active"]),
             created_by=row["created_by"],
             updated_by=row["updated_by"],
+            layout_v2=bool(row.get("layout_v2", 0)),
         )
 
 

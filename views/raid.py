@@ -1,4 +1,4 @@
-"""Raid embed, persistent sign-up and options buttons, the officer options menu, the create/edit modal and a confirm dialog."""
+"""Raid sign-up message (newer message format), its persistent buttons, the officer options menu, the create/edit modal and a confirm dialog."""
 from __future__ import annotations
 
 import logging
@@ -20,14 +20,11 @@ from utils import send_temp
 
 log = logging.getLogger(__name__)
 
-# A blank line at the end of an embed section. Discord drops trailing newlines, so the line holds a zero-width space.
-SPACER = "\n\u200b"
-
 ROLE_EMOJI = {Role.TANK: "🛡️", Role.HEALER: "💚", Role.DPS: "⚔️"}
 
 
-# ---------- Embed ----------
-def _column(signups: list[Signup], limit: int = 1000) -> str:
+# ---------- The sign-up message ----------
+def _column(signups: list[Signup], limit: int = 800) -> str:
     if not signups:
         return "—"
     lines: list[str] = []
@@ -42,64 +39,70 @@ def _column(signups: list[Signup], limit: int = 1000) -> str:
     return "\n".join(lines)
 
 
-def build_raid_embed(event: RaidEvent, signups: list[Signup]) -> discord.Embed:
+def _requirements(event: RaidEvent) -> str:
+    ilvl = f"**{event.min_item_level}+**" if event.min_item_level else "No minimum"
+    return (
+        "**📋 Requirements**\n"
+        f"Item level: {ilvl}\n"
+        f"Enchants: {'✅ Required' if event.enchants_required else '➖ Not required'}\n"
+        f"Consumables: {'✅ Required' if event.consumables_required else '➖ Not required'}"
+    )
+
+
+def _raid_box(event: RaidEvent, signups: list[Signup], *, top: str, footer: str,
+              colour: discord.Colour) -> ui.Container:
+    """The raid in a box: title and details, requirements, then the three sign-up lists below each other
+    (the newer message format has no side-by-side columns)."""
+    by_role = {role: [s for s in signups if s.role is role] for role in Role}
+    spacer = ui.Separator(visible=False, spacing=discord.SeparatorSpacing.small)
+    return ui.Container(
+        ui.TextDisplay(top),
+        spacer,
+        ui.TextDisplay(_requirements(event)),
+        ui.Separator(visible=False, spacing=discord.SeparatorSpacing.small),
+        ui.TextDisplay(f"**🛡️ Tanks ({len(by_role[Role.TANK])})**\n{_column(by_role[Role.TANK])}"),
+        ui.TextDisplay(f"**💚 Healers ({len(by_role[Role.HEALER])})**\n{_column(by_role[Role.HEALER])}"),
+        ui.TextDisplay(f"**⚔️ DPS ({len(by_role[Role.DPS])})**\n{_column(by_role[Role.DPS])}"),
+        ui.TextDisplay(f"-# {footer}"),
+        accent_colour=colour,
+    )
+
+
+def build_raid_layout(event: RaidEvent, signups: list[Signup], *, buttons: bool = True) -> ui.LayoutView:
+    """The sign-up message, in Discord's newer message format."""
     start, end = int(event.occurrence_start.timestamp()), int(event.occurrence_end.timestamp())
     active = is_in_progress(event)
     # <t:..> timestamps are rendered in every viewer's own time zone by Discord
     if active:
-        when = (
-            f"🟢 **Raid in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
-        )
+        when = f"🟢 **Raid in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
     else:
-        when = (
-            f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
-            f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>"
-        )
-    description = f"{when}\n\n{event.description}" if event.description else when
-    embed = discord.Embed(
-        title=f"🟢 {event.title}" if active else event.title,
-        description=description + SPACER,
-        colour=discord.Colour.green() if active else discord.Colour.blurple(),
-    )
-
-    ilvl = f"**{event.min_item_level}+**" if event.min_item_level else "No minimum"
-    embed.add_field(
-        name="📋 Requirements",
-        value=(
-            f"Item level: {ilvl}\n"
-            f"Enchants: {'✅ Required' if event.enchants_required else '➖ Not required'}\n"
-            f"Consumables: {'✅ Required' if event.consumables_required else '➖ Not required'}"
-            + SPACER
-        ),
-        inline=False,
-    )
-
-    by_role = {role: [s for s in signups if s.role is role] for role in Role}
-    embed.add_field(name=f"🛡️ Tanks ({len(by_role[Role.TANK])})",
-                    value=_column(by_role[Role.TANK]), inline=True)
-    embed.add_field(name=f"💚 Healers ({len(by_role[Role.HEALER])})",
-                    value=_column(by_role[Role.HEALER]), inline=True)
-    embed.add_field(name=f"⚔️ DPS ({len(by_role[Role.DPS])})",
-                    value=_column(by_role[Role.DPS]), inline=True)
-
+        when = (f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
+                f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>")
+    title = f"### {'🟢 ' if active else ''}{event.title}"
+    top = f"{title}\n{when}" + (f"\n\n{event.description}" if event.description else "")
     status = "In progress" if active else f"Repeats {format_days(event.weekdays)}"
-    embed.set_footer(text=f"Raid #{event.id} • {status} • {len(signups)} signed up")
-    return embed
+    view = ui.LayoutView(timeout=None)
+    view.add_item(_raid_box(
+        event, signups, top=top, footer=f"Raid #{event.id} • {status} • {len(signups)} signed up",
+        colour=discord.Colour.green() if active else discord.Colour.blurple(),
+    ))
+    if buttons:
+        view.add_item(ui.ActionRow(*raid_buttons(event.id)))
+    return view
 
 
 def is_in_progress(event: RaidEvent) -> bool:
     return event.occurrence_start <= datetime.now(timezone.utc) < event.occurrence_end
 
 
-def build_cancelled_embed(event: RaidEvent, signups: list[Signup], cancelled_by: str) -> discord.Embed:
-    """The sign-up message of a raid that has been cancelled for good."""
-    embed = build_raid_embed(event, signups)
-    embed.title = f"❌ CANCELLED: {event.title}"[:256]
-    embed.colour = discord.Colour.red()
-    embed.description = (f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} "
-                         f"and will not repeat.**{SPACER}")
-    embed.set_footer(text=f"Raid #{event.id} • Cancelled")
-    return embed
+def build_cancelled_layout(event: RaidEvent, signups: list[Signup], cancelled_by: str) -> ui.LayoutView:
+    """The sign-up message of a raid that has been cancelled for good (no buttons)."""
+    top = (f"### ❌ CANCELLED: {event.title}\n"
+           f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} and will not repeat.**")
+    view = ui.LayoutView(timeout=None)
+    view.add_item(_raid_box(event, signups, top=top, footer=f"Raid #{event.id} • Cancelled",
+                            colour=discord.Colour.red()))
+    return view
 
 
 # ---------- Persistent buttons ----------
@@ -130,7 +133,7 @@ class RaidRoleButton(ui.DynamicItem[ui.Button], template=r"raid:(?P<event>[0-9]+
             except discord.HTTPException:
                 pass
         else:
-            await interaction.response.edit_message(embed=build_raid_embed(result.event, result.signups))
+            await interaction.response.edit_message(view=build_raid_layout(result.event, result.signups))
             if isinstance(interaction.user, discord.Member):  # Role changes go after the reply, so it stays snappy
                 await service.update_member_role(interaction.user, result)
 
@@ -167,12 +170,8 @@ class RaidOptionsButton(ui.DynamicItem[ui.Button], template=r"raid:(?P<event>[0-
         )
 
 
-class RaidView(ui.View):
-    def __init__(self, event_id: int) -> None:
-        super().__init__(timeout=None)
-        for role in Role:
-            self.add_item(RaidRoleButton(event_id, role))
-        self.add_item(RaidOptionsButton(event_id))
+def raid_buttons(event_id: int) -> list[ui.Item]:
+    return [*(RaidRoleButton(event_id, role) for role in Role), RaidOptionsButton(event_id)]
 
 
 # ---------- Officer options menu ----------

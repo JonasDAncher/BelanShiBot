@@ -32,6 +32,17 @@ def dungeon_choices(current: str) -> list[app_commands.Choice[str]]:
     return choices[:25]
 
 
+KEY_RENAMES = {"dungeon_name": "dungeon-name", "key_level": "key-level", "dps": "missing-dps"}
+KEY_DESCRIPTIONS = {
+    "dungeon_name": "Pick a dungeon or type any name. Leave empty for any dungeon",
+    "key_level": "Level of the key. Leave empty (or 99+) for any key level",
+    "tank": "Do you need a tank? 1 = yes, 0 = no",
+    "healer": "Do you need a healer? 1 = yes, 0 = no",
+    "dps": "How many DPS are you missing? (0-3)",
+    "time": "At a specific time?",
+}
+
+
 class Keys(commands.Cog):
     def __init__(self, bot: commands.Bot) -> None:
         self.bot = bot
@@ -62,15 +73,8 @@ class Keys(commands.Cog):
 
     @app_commands.command(name="key", description="Create a group people can join using buttons")
     @app_commands.guild_only()
-    @app_commands.rename(dungeon_name="dungeon-name", key_level="key-level", dps="missing-dps")
-    @app_commands.describe(
-        dungeon_name="Pick a dungeon or type any name. Leave empty for any dungeon",
-        key_level="Level of the key. Leave empty (or 99+) for any key level",
-        tank="Do you need a tank? 1 = yes, 0 = no",
-        healer="Do you need a healer? 1 = yes, 0 = no",
-        dps="How many DPS are you missing? (0-3)",
-        time="At a specific time?",
-    )
+    @app_commands.rename(**KEY_RENAMES)
+    @app_commands.describe(**KEY_DESCRIPTIONS)
     async def key(
         self,
         interaction: discord.Interaction,
@@ -81,6 +85,26 @@ class Keys(commands.Cog):
         dps: app_commands.Range[int, 0, 3] = 3,
         time: Optional[app_commands.Range[str, 1, 30]] = None,
     ) -> None:
+        await self._create(interaction, dungeon_name, key_level, tank, healer, dps, time, layout_v2=False)
+
+    @app_commands.command(name="keytest", description="Like /key, in Discord's newer message format (testing)")
+    @app_commands.guild_only()
+    @app_commands.rename(**KEY_RENAMES)
+    @app_commands.describe(**KEY_DESCRIPTIONS)
+    async def keytest(
+        self,
+        interaction: discord.Interaction,
+        dungeon_name: Optional[app_commands.Range[str, 1, 60]] = None,
+        key_level: Optional[app_commands.Range[int, 0, 999]] = None,
+        tank: app_commands.Range[int, 0, 1] = 1,
+        healer: app_commands.Range[int, 0, 1] = 1,
+        dps: app_commands.Range[int, 0, 3] = 3,
+        time: Optional[app_commands.Range[str, 1, 30]] = None,
+    ) -> None:
+        await self._create(interaction, dungeon_name, key_level, tank, healer, dps, time, layout_v2=True)
+
+    async def _create(self, interaction: discord.Interaction, dungeon_name: str | None, key_level: int | None,
+                      tank: int, healer: int, dps: int, time: str | None, *, layout_v2: bool) -> None:
         rule = KEY_CHANNEL_RULES.get(interaction.guild_id)
         if rule is not None and interaction.channel_id != rule.channel_id:
             await send_temp(interaction, rule.wrong_channel_message)
@@ -103,6 +127,7 @@ class Keys(commands.Cog):
             creator_name=display_name(interaction.user), dungeon_name=dungeon_name, key_level=key_level, time=time,
             tank=tank, healer=healer, dps=dps, now=datetime.now(timezone.utc),
         )
+        group.layout_v2 = layout_v2
         await self.service.post(interaction, group, roles)
         log.info(
             "NEW KEY #%s: server=%s user=%s dungeon_name=%s key_level=%s tank=%s healer=%s dps=%s time=%s",
@@ -112,6 +137,10 @@ class Keys(commands.Cog):
 
     @key.autocomplete("dungeon_name")
     async def _dungeon_autocomplete(self, interaction: discord.Interaction, current: str):
+        return dungeon_choices(current)
+
+    @keytest.autocomplete("dungeon_name")
+    async def _dungeon_autocomplete_test(self, interaction: discord.Interaction, current: str):
         return dungeon_choices(current)
 
 

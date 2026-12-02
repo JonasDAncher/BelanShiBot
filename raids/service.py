@@ -12,7 +12,7 @@ from raids.entities import RaidDraft, RaidEvent, ToggleResult, ToggleStatus
 from raids.repository import RaidRepository
 from raids.schedule import UTC, occurrence_at
 from utils import display_name, ensure_raid_role
-from views.raid import RaidView, build_cancelled_embed, build_raid_embed
+from views.raid import build_cancelled_layout, build_raid_layout
 
 log = logging.getLogger(__name__)
 
@@ -29,23 +29,26 @@ class RaidService:
         """Post the sign-up message for the event's current occurrence."""
         channel = await self._channel(event)
         signups = await self.repo.get_signups(event.id, event.cycle)
-        message = await channel.send(embed=build_raid_embed(event, signups), view=RaidView(event.id))
+        message = await channel.send(view=build_raid_layout(event, signups))
         await self.repo.set_message_id(event.id, message.id)
-        event.message_id = message.id
+        event.message_id, event.layout_v2 = message.id, True
         return message
 
     async def refresh(self, event: RaidEvent) -> None:
         """Redraw the existing message (text and buttons) in place; post a new one if it has been deleted.
 
-        If Discord refuses the edit (e.g. the message was posted in another message format by another
-        version of the bot), a fresh sign-up replaces it.
+        A sign-up still in the old embed format can't be turned into the newer format, so it's replaced by a
+        fresh one. The same happens if Discord refuses the edit for another reason of that kind.
         """
+        if event.message_id is not None and not event.layout_v2:
+            log.info("Raid #%s: moving its sign-up to the newer message format", event.id)
+            await self.repost(event)
+            return
         if event.message_id is not None:
             channel = await self._channel(event)
             signups = await self.repo.get_signups(event.id, event.cycle)
             try:
-                await channel.get_partial_message(event.message_id).edit(
-                    embed=build_raid_embed(event, signups), view=RaidView(event.id))
+                await channel.get_partial_message(event.message_id).edit(view=build_raid_layout(event, signups))
                 return
             except discord.NotFound:
                 pass
@@ -217,7 +220,7 @@ class RaidService:
             try:
                 channel = await self._channel(event)
                 await channel.get_partial_message(event.message_id).edit(
-                    embed=build_cancelled_embed(event, signups, cancelled_by), view=None)
+                    view=build_cancelled_layout(event, signups, cancelled_by))
             except discord.HTTPException:
                 log.warning("Could not mark the sign-up message of raid #%s as cancelled", event.id)
         try:
@@ -290,7 +293,7 @@ class RaidService:
             return  # Already handled
         try:
             await self.refresh_names(event)
-            await self.refresh(event)  # build_raid_embed shows it as in progress now
+            await self.refresh(event)  # build_raid_layout shows it as in progress now
         except discord.HTTPException:
             log.exception("Could not mark raid #%s as in progress", event.id)
         if (now - event.occurrence_start).total_seconds() > config.RAID_REMINDER_GRACE:

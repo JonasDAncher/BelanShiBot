@@ -49,6 +49,10 @@ SCHEMA: tuple[str, ...] = (
         KEY idx_guild (guild_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
+    # Which message format the current sign-up was posted in (1 = newer format, components-v2 branch)
+    """
+    ALTER TABLE raid_events ADD COLUMN IF NOT EXISTS layout_v2 TINYINT(1) NOT NULL DEFAULT 0 AFTER message_id
+    """,
     # Databases created before the start reminder existed (MariaDB supports IF NOT EXISTS here)
     """
     ALTER TABLE raid_events ADD COLUMN IF NOT EXISTS reminded_cycle INT UNSIGNED NOT NULL DEFAULT 0
@@ -76,6 +80,12 @@ SCHEMA: tuple[str, ...] = (
         PRIMARY KEY (id),
         KEY idx_created (created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
+    ALTER TABLE key_groups
+        ADD COLUMN IF NOT EXISTS layout_v2 TINYINT(1) NOT NULL DEFAULT 0
+            COMMENT 'Posted in the newer message format' AFTER created_at,
+        ADD COLUMN IF NOT EXISTS ping_text VARCHAR(600) NULL AFTER layout_v2
     """,
     """
     CREATE TABLE IF NOT EXISTS key_signups (

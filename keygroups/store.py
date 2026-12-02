@@ -61,11 +61,12 @@ class DbKeyStore:
     async def create(self, group: KeyGroup) -> int:
         _, group_id = await self.db.execute(
             "INSERT INTO key_groups (guild_id, channel_id, message_id, creator_id, creator_name, dungeon_name, "
-            "key_level, time_text, flavor_text, tank_reserved, healer_reserved, dps_reserved, locked, created_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            "key_level, time_text, flavor_text, tank_reserved, healer_reserved, dps_reserved, locked, created_at, "
+            "layout_v2, ping_text) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)",
             (group.guild_id, group.channel_id, group.message_id, group.creator_id, group.creator_name[:64],
              group.dungeon_name, group.key_level, group.time, group.flavor_text[:300], group.tank_reserved,
-             group.healer_reserved, group.dps_reserved, group.locked, _naive(group.created_at)),
+             group.healer_reserved, group.dps_reserved, group.locked, _naive(group.created_at),
+             group.layout_v2, group.ping_text[:600] if group.ping_text else None),
         )
         group.id = group_id
         return group_id
@@ -86,10 +87,11 @@ class DbKeyStore:
         """Write the whole group in one transaction: either all of a click is saved, or none of it."""
         async with self.db.transaction() as cur:
             await cur.execute(
-                "UPDATE key_groups SET message_id = %s, locked = %s, lock_message_id = %s, lock_message_at = %s "
-                "WHERE id = %s",
+                "UPDATE key_groups SET message_id = %s, locked = %s, lock_message_id = %s, lock_message_at = %s, "
+                "ping_text = %s WHERE id = %s",
                 (group.message_id, group.locked, group.lock_message_id,
-                 _naive(group.lock_message_at) if group.lock_message_at else None, group.id),
+                 _naive(group.lock_message_at) if group.lock_message_at else None,
+                 group.ping_text[:600] if group.ping_text else None, group.id),
             )
             await cur.execute("DELETE FROM key_signups WHERE group_id = %s", (group.id,))
             for s in group.signups:
@@ -123,4 +125,5 @@ def _group_from_row(row: dict) -> KeyGroup:
         tank_reserved=bool(row["tank_reserved"]), healer_reserved=bool(row["healer_reserved"]),
         dps_reserved=row["dps_reserved"], locked=bool(row["locked"]), lock_message_id=row["lock_message_id"],
         lock_message_at=_aware(row["lock_message_at"]), created_at=_aware(row["created_at"]),
+        layout_v2=bool(row.get("layout_v2", 0)), ping_text=row.get("ping_text"),
     )
