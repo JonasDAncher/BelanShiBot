@@ -35,16 +35,31 @@ class RaidService:
         return message
 
     async def refresh(self, event: RaidEvent) -> None:
-        """Edit the existing message in place; post a new one if it has been deleted."""
+        """Redraw the existing message (text and buttons) in place; post a new one if it has been deleted."""
         if event.message_id is not None:
             channel = await self._channel(event)
             signups = await self.repo.get_signups(event.id, event.cycle)
             try:
-                await channel.get_partial_message(event.message_id).edit(embed=build_raid_embed(event, signups))
+                await channel.get_partial_message(event.message_id).edit(
+                    embed=build_raid_embed(event, signups), view=RaidView(event.id))
                 return
             except discord.NotFound:
                 pass
         await self.post(event)
+
+    async def redraw_all(self, guild_ids: set[int] | None = None) -> None:
+        """Redraw every active raid's sign-up with the current code, so a new look reaches existing raids."""
+        events = await self.repo.all_active_events()
+        redrawn = 0
+        for event in events:
+            if guild_ids is not None and event.guild_id not in guild_ids:
+                continue
+            try:
+                await self.refresh(event)
+                redrawn += 1
+            except discord.HTTPException as e:
+                log.warning("Could not redraw the sign-up of raid #%s: %s", event.id, e)
+        log.info("Redrew %s raid sign-up(s)", redrawn)
 
     async def repost(self, event: RaidEvent) -> None:
         """Post a fresh message (bumping it to the bottom of the channel) and remove the old one."""

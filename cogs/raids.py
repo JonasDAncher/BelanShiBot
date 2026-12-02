@@ -63,9 +63,14 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
     @rollover_loop.before_loop
     async def _before_rollover(self) -> None:
         await self.bot.wait_until_ready()
+        raid_guilds = {guild.id for guild in self.bot.guilds if config.raids_enabled_in(guild.id)}
         for guild in self.bot.guilds:  # Make sure every raid-enabled server has the RaidParticipant role
-            if config.raids_enabled_in(guild.id):
+            if guild.id in raid_guilds:
                 await self.service.participant_role(guild)
+        try:  # Existing sign-ups get the look and buttons of the code that is running now
+            await self.service.redraw_all(raid_guilds)
+        except Exception:
+            log.exception("Redrawing raid sign-ups failed")
 
     async def _roll_over(self, event: RaidEvent, now: datetime) -> None:
         start, end = occurrence_at(event.start_minute, event.duration_minutes, event.weekdays, event.timezone, now)

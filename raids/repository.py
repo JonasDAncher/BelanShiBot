@@ -81,6 +81,10 @@ class RaidRepository:
         )
         return [RaidEvent.from_row(r) for r in rows]
 
+    async def all_active_events(self) -> list[RaidEvent]:
+        rows = await self.db.fetchall("SELECT * FROM raid_events WHERE active = 1 ORDER BY id")
+        return [RaidEvent.from_row(r) for r in rows]
+
     async def delete_event(self, event_id: int, guild_id: int) -> bool:
         rowcount, _ = await self.db.execute(
             "DELETE FROM raid_events WHERE id = %s AND guild_id = %s", (event_id, guild_id)
