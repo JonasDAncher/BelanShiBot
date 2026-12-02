@@ -10,6 +10,8 @@ from models import DPS_SLOTS, KeyGroup, KeySignup, Role
 
 ROLE_EMOJI = {Role.TANK: "🛡️", Role.HEALER: "💚", Role.DPS: "⚔️"}
 FLEX_EMOJI = "♾️"
+# Separates the role section from the Flex hint. Short enough not to wrap on phones.
+DIVIDER = "─" * 20
 
 
 def _esc(text: str) -> str:
@@ -69,7 +71,7 @@ def build_key_embed(group: KeyGroup) -> discord.Embed:
         single(Role.HEALER, "💚 Healer open"),
         "## **DPS**",
         *dps_lines,
-        "",
+        DIVIDER,
         f"{FLEX_EMOJI} Flex: sign up for several roles",
     ])
     embed = discord.Embed(description=description[:4096], color=color)
