@@ -98,8 +98,8 @@ class KeyGroup:
 
     @property
     def label(self) -> str:
-        """Plain text, e.g. 'Iron Docks +12 at 20:00' or '🎲 any dungeon +any'."""
-        dungeon = "🎲 any dungeon" if self.any_dungeon else self.dungeon_name
+        """Plain text, e.g. 'Iron Docks +12 at 20:00' or 'any dungeon +any'."""
+        dungeon = "any dungeon" if self.any_dungeon else self.dungeon_name
         level = "any" if self.any_level else self.key_level
         at = f" at {self.time}" if self.time else ""
         return f"{dungeon} +{level}{at}"

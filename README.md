@@ -17,7 +17,7 @@ The /key command is the main command. It is what users can start a group with. A
 
 ### Fields
 
-- `dungeon-name` should reflect the dungeon the group was created to run. While typing, the current season's Mythic+ dungeons are suggested (short names like `sd` or `uld` work too), but any text is accepted to better reflect any servers potential colloquialisms. Left empty, the run is for 🎲 **any dungeon**. The list lives in `content.py` (`MYTHIC_PLUS_DUNGEONS`).
+- `dungeon-name` should reflect the dungeon the group was created to run. While typing, the current season's Mythic+ dungeons are suggested (short names like `sd` or `uld` work too), but any text is accepted to better reflect any servers potential colloquialisms. Left empty, the run is for **any dungeon**. The list lives in `content.py` (`MYTHIC_PLUS_DUNGEONS`).
 
 - `key-level` should reflect the level of the key being run. Left empty, or 99 or higher, it shows up as `any`.
 

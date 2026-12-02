@@ -19,9 +19,9 @@ def _esc(text: str) -> str:
 
 
 def run_phrase(group: KeyGroup, *, bold_any: bool) -> str:
-    """'a Iron Docks +12 at 20:00' / '🎲 **any dungeon** +12' (the 'any' part is made obvious)."""
+    """'a Iron Docks +12 at 20:00' / '**any dungeon** +12' (the 'any' part is made obvious)."""
     if group.any_dungeon:
-        dungeon = "🎲 **any dungeon**" if bold_any else "🎲 any dungeon"
+        dungeon = "**any dungeon**" if bold_any else "any dungeon"
         article = ""
     else:
         dungeon, article = group.dungeon_name, "a "
