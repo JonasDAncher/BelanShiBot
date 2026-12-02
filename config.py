@@ -40,7 +40,6 @@ class ChannelRule:
 
 
 KEY_CHANNEL_RULES: Final[dict[int, ChannelRule]] = {
-    570190869609709569: ChannelRule(1342184148156284938, "Wrong channel"),          # Quack's guild
     489890364090744892: ChannelRule(786705743336046593, "Wrong channel, Gala..."),  # Test server
     368116240276914176: ChannelRule(374937731744268289, "Wrong channel, Maya..."),  # Belan Shi
 }

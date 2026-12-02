@@ -103,7 +103,6 @@ class ToggleResult:
     status: ToggleStatus
     event: RaidEvent | None = None
     signups: list[Signup] = field(default_factory=list)
-    previous: Role | None = None
 
 
 def decide_toggle(current: Role | None, clicked: Role) -> ToggleStatus:

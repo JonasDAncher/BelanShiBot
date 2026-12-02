@@ -114,9 +114,6 @@ def build_lock_message(group: KeyGroup) -> str:
 
 
 # ---------- Persistent buttons ----------
-ACTIONS = ("tank", "healer", "dps", "flex", "cancel", "lock")
-
-
 class KeyButton(ui.DynamicItem[ui.Button], template=r"key:(?P<group>[0-9]+):(?P<action>tank|healer|dps|flex|cancel|lock)"):
     """custom_id carries the group id and the action, so buttons keep working across restarts."""
 
