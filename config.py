@@ -15,6 +15,10 @@ load_dotenv()
 TOKEN: Final[str | None] = os.getenv("DISCORD_TOKEN")
 # Discord user who gets a DM when something needs fixing (empty = nobody)
 ADMIN_USER_ID: Final[int | None] = int(os.getenv("ADMIN_USER_ID", "").strip() or 0) or None
+# Servers the startup checks skip (no admin DM about them), e.g. unused servers the bot is still in
+ADMIN_IGNORED_GUILDS: Final[frozenset[int]] = frozenset({
+    570190869609709569,  # Quack's guild: dead, not used
+})
 SYNC_COMMANDS: Final[bool] = os.getenv("SYNC_COMMANDS", "true").lower() in {"1", "true", "yes"}
 
 # ---------- UI timings (seconds) ----------

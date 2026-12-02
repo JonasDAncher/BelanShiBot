@@ -43,7 +43,7 @@ def check_guilds(bot: discord.Client, *, database: bool) -> list[str]:
     problems: list[str] = []
     for guild in bot.guilds:
         me = guild.me
-        if me is None:
+        if me is None or guild.id in config.ADMIN_IGNORED_GUILDS:
             continue
         perms = me.guild_permissions
         where = f"**{guild.name}** (`{guild.id}`)"
