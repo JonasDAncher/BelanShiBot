@@ -42,27 +42,35 @@ def _column(signups: list[Signup], limit: int = 800) -> str:
 def _requirements(event: RaidEvent) -> str:
     ilvl = f"**{event.min_item_level}+**" if event.min_item_level else "No minimum"
     return (
-        "**📋 Requirements**\n"
+        "## 📋 Requirements\n"
         f"Item level: {ilvl}\n"
         f"Enchants: {'✅ Required' if event.enchants_required else '➖ Not required'}\n"
         f"Consumables: {'✅ Required' if event.consumables_required else '➖ Not required'}"
     )
 
 
-def _raid_box(event: RaidEvent, signups: list[Signup], *, top: str, footer: str,
+def _divider() -> ui.Separator:
+    return ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small)
+
+
+def _raid_box(event: RaidEvent, signups: list[Signup], *, title: str, body: str, footer: str,
               colour: discord.Colour) -> ui.Container:
-    """The raid in a box: title and details, requirements, then the three sign-up lists below each other
-    (the newer message format has no side-by-side columns)."""
+    """The raid in a box, divided into: title | schedule and description, requirements | sign-ups | footer.
+
+    The sign-up lists are below each other (the newer message format has no side-by-side columns).
+    """
     by_role = {role: [s for s in signups if s.role is role] for role in Role}
-    spacer = ui.Separator(visible=False, spacing=discord.SeparatorSpacing.small)
     return ui.Container(
-        ui.TextDisplay(top),
-        spacer,
-        ui.TextDisplay(_requirements(event)),
+        ui.TextDisplay(f"# **{title}**"),
+        _divider(),
+        ui.TextDisplay(body),
         ui.Separator(visible=False, spacing=discord.SeparatorSpacing.small),
+        ui.TextDisplay(_requirements(event)),
+        _divider(),
         ui.TextDisplay(f"**🛡️ Tanks ({len(by_role[Role.TANK])})**\n{_column(by_role[Role.TANK])}"),
         ui.TextDisplay(f"**💚 Healers ({len(by_role[Role.HEALER])})**\n{_column(by_role[Role.HEALER])}"),
         ui.TextDisplay(f"**⚔️ DPS ({len(by_role[Role.DPS])})**\n{_column(by_role[Role.DPS])}"),
+        _divider(),
         ui.TextDisplay(f"-# {footer}"),
         accent_colour=colour,
     )
@@ -78,12 +86,12 @@ def build_raid_layout(event: RaidEvent, signups: list[Signup], *, buttons: bool 
     else:
         when = (f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
                 f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>")
-    title = f"### {'🟢 ' if active else ''}{event.title}"
-    top = f"{title}\n{when}" + (f"\n\n{event.description}" if event.description else "")
+    title = f"{'🟢 ' if active else ''}{event.title}"
+    body = when + (f"\n\n{event.description}" if event.description else "")
     status = "In progress" if active else f"Repeats {format_days(event.weekdays)}"
     view = ui.LayoutView(timeout=None)
     view.add_item(_raid_box(
-        event, signups, top=top, footer=f"Raid #{event.id} • {status} • {len(signups)} signed up",
+        event, signups, title=title, body=body, footer=f"Raid #{event.id} • {status} • {len(signups)} signed up",
         colour=discord.Colour.green() if active else discord.Colour.blurple(),
     ))
     if buttons:
@@ -97,10 +105,10 @@ def is_in_progress(event: RaidEvent) -> bool:
 
 def build_cancelled_layout(event: RaidEvent, signups: list[Signup], cancelled_by: str) -> ui.LayoutView:
     """The sign-up message of a raid that has been cancelled for good (no buttons)."""
-    top = (f"### ❌ CANCELLED: {event.title}\n"
-           f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} and will not repeat.**")
+    body = f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} and will not repeat.**"
     view = ui.LayoutView(timeout=None)
-    view.add_item(_raid_box(event, signups, top=top, footer=f"Raid #{event.id} • Cancelled",
+    view.add_item(_raid_box(event, signups, title=f"❌ CANCELLED: {event.title}", body=body,
+                            footer=f"Raid #{event.id} • Cancelled",
                             colour=discord.Colour.red()))
     return view
 
