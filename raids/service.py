@@ -17,6 +17,12 @@ from views.raid import RaidView, build_cancelled_embed, build_raid_embed
 log = logging.getLogger(__name__)
 
 
+def display_name(user: discord.abc.User) -> str:
+    """Server nickname, else Discord display name, else username (max 64 characters, as stored)."""
+    name = getattr(user, "nick", None) or getattr(user, "global_name", None) or user.name
+    return name[:64]
+
+
 class RaidService:
     def __init__(self, bot: discord.Client, repo: RaidRepository) -> None:
         self.bot = bot
@@ -47,6 +53,32 @@ class RaidService:
                 pass
         await self.post(event)
 
+    async def refresh_names(self, event: RaidEvent) -> None:
+        """Update the names shown on the sign-up: server nickname first, the Discord name only as a fallback.
+
+        Names are saved when people sign up; this catches nicknames set or changed afterwards.
+        """
+        guild = self.bot.get_guild(event.guild_id)
+        if guild is None:
+            return
+        changed: dict[int, str] = {}
+        for signup in await self.repo.get_signups(event.id, event.cycle):
+            member = guild.get_member(signup.user_id)
+            if member is None:
+                try:
+                    member = await guild.fetch_member(signup.user_id)
+                except discord.NotFound:
+                    continue  # Left the server: keep the saved name
+                except discord.HTTPException:
+                    log.warning("Could not look up member %s for raid #%s", signup.user_id, event.id)
+                    continue
+            name = display_name(member)
+            if name != signup.display_name:
+                changed[signup.user_id] = name
+        if changed:
+            await self.repo.rename_signups(event.id, event.cycle, changed)
+            log.info("Raid #%s: updated %s sign-up name(s)", event.id, len(changed))
+
     async def redraw_all(self, guild_ids: set[int] | None = None) -> None:
         """Redraw every active raid's sign-up with the current code, so a new look reaches existing raids."""
         events = await self.repo.all_active_events()
@@ -55,6 +87,7 @@ class RaidService:
             if guild_ids is not None and event.guild_id not in guild_ids:
                 continue
             try:
+                await self.refresh_names(event)
                 await self.refresh(event)
                 redrawn += 1
             except discord.HTTPException as e:
@@ -192,7 +225,7 @@ class RaidService:
 
     async def toggle_signup(self, event_id: int, message_id: int, user: discord.abc.User, role: Role) -> ToggleResult:
         result = await self.repo.toggle_signup(
-            event_id, message_id, user.id, user.display_name[:64], role, datetime.now(UTC)
+            event_id, message_id, user.id, display_name(user), role, datetime.now(UTC)
         )
         if result.status in (ToggleStatus.JOINED, ToggleStatus.LEFT, ToggleStatus.SWAPPED):
             log.info("RAID #%s - %s: %s %s", event_id, user.display_name, result.status.name, role.name)
@@ -252,6 +285,7 @@ class RaidService:
         if not await self.repo.claim_reminder(event.id, event.cycle):
             return  # Already handled
         try:
+            await self.refresh_names(event)
             await self.refresh(event)  # build_raid_embed shows it as in progress now
         except discord.HTTPException:
             log.exception("Could not mark raid #%s as in progress", event.id)

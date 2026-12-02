@@ -158,6 +158,13 @@ class RaidRepository:
         )
         return {row["user_id"] for row in rows}
 
+    async def rename_signups(self, event_id: int, cycle: int, names: dict[int, str]) -> None:
+        for user_id, name in names.items():
+            await self.db.execute(
+                "UPDATE raid_signups SET display_name = %s WHERE event_id = %s AND cycle = %s AND user_id = %s",
+                (name[:64], event_id, cycle, user_id),
+            )
+
     async def get_signups(self, event_id: int, cycle: int) -> list[Signup]:
         rows = await self.db.fetchall(
             "SELECT user_id, role, display_name, signed_at FROM raid_signups "
