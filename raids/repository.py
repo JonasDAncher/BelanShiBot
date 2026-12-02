@@ -217,7 +217,7 @@ class RaidRepository:
                 )
                 signups = [Signup(user_id, role, display_name, s.signed_at) if s.user_id == user_id else s
                            for s in signups]
-            return ToggleResult(status, event, signups, previous=current)
+            return ToggleResult(status, event, signups)
 
 
 def _signup(row: dict) -> Signup:

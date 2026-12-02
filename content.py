@@ -43,17 +43,17 @@ It has added 3 roles to your server: `Tank`, `Healer`, & `DPS`. These are the ro
 
 Anyone can call the `/roles` command and select the roles they wish to receive pings for. Clicking a role button when you already have the role removes it, disabling pings again.
 
-`/key` is the command to start a Mythic Plus run. It has two things you must decide, and 4 optional ones.
-**REQUIRED** `dungeon-name` - the name of the dungeon you wanna run. You can type `any` if you don't have a specific one in mind.
-**REQUIRED** `key-level` - the level of the keystone. Use any number of `99` or above if you don't care which level.
-*OPTIONAL* `tank` - How many tanks do you need? `0` if you already have a tank, or `1` if you need one.
-*OPTIONAL* `healer` - Same as tanks: `0` or `1`.
-*OPTIONAL* `missing-dps` - How many DPS are you missing? `0` - `3`.
-*OPTIONAL* `time` - If there's a specific time you'd like to run the key.
+`/key` is the command to start a Mythic Plus run. All options are optional:
+`dungeon-name` - the dungeon you wanna run. Pick one of the suggestions or type anything. Leave it empty for any dungeon.
+`key-level` - the level of the keystone. Leave it empty (or use `99` or above) for any level.
+`tank` - How many tanks do you need? `0` if you already have a tank, or `1` if you need one.
+`healer` - Same as tanks: `0` or `1`.
+`missing-dps` - How many DPS are you missing? `0` - `3`.
+`time` - If there's a specific time you'd like to run the key.
 
-Leaving the optional ones empty creates a group that needs all roles.
+Leaving `tank`, `healer` and `missing-dps` empty creates a group that needs all roles.
 
-When you write `/key`, Discord will help you fill in the options with a handy little UI. If you've done everything right, the bot will post a sign-up message, much like our raid and M+ sign-ups. As the creator, you can :x: `CANCEL` and :white_check_mark: `LOCK RUN`. Cancelling deletes the sign-up post. Locking disables the sign-up buttons and posts the team in a new message.
+The bot posts a sign-up message with :shield: `TANK`, :green_heart: `HEALER`, :crossed_swords: `DPS` and :infinity: `FLEX` buttons. Flex lets you sign up for several roles at once; others can take a Flex spot as long as you keep one. As the creator, you can :x: `CANCEL` and :white_check_mark: `LOCK RUN`. Cancelling deletes the sign-up post. Locking disables the sign-up buttons and posts the team in a new message.
 """
 
 

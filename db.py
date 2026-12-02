@@ -53,11 +53,6 @@ SCHEMA: tuple[str, ...] = (
     """
     ALTER TABLE raid_events ADD COLUMN IF NOT EXISTS layout_v2 TINYINT(1) NOT NULL DEFAULT 0 AFTER message_id
     """,
-    # Databases created before the start reminder existed (MariaDB supports IF NOT EXISTS here)
-    """
-    ALTER TABLE raid_events ADD COLUMN IF NOT EXISTS reminded_cycle INT UNSIGNED NOT NULL DEFAULT 0
-        COMMENT 'Last cycle whose start reminder was sent' AFTER cycle
-    """,
     """
     CREATE TABLE IF NOT EXISTS key_groups (
         id               INT UNSIGNED     NOT NULL AUTO_INCREMENT,
