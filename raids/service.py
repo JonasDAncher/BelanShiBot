@@ -8,7 +8,7 @@ import discord
 
 import config
 from models import Role
-from raids.entities import RaidEvent, ToggleResult, ToggleStatus
+from raids.entities import RaidDraft, RaidEvent, ToggleResult, ToggleStatus
 from raids.repository import RaidRepository
 from raids.schedule import UTC, occurrence_at
 from utils import ensure_raid_role
@@ -76,6 +76,34 @@ class RaidService:
         await self.delete_message(event.channel_id, event.message_id)
         await self.repo.delete_event(event.id, event.guild_id)
         await self.release_participants(event.guild_id, [s.user_id for s in signups])
+
+    # ---------- Editing ----------
+    async def save_edit(self, interaction: discord.Interaction, state) -> tuple[bool, str]:
+        """Save changes made in the raid editor (views.raid_builder). Sign-ups are kept."""
+        event = await self.repo.get_event(state.event_id, interaction.guild_id)  # Re-read: it may have changed
+        if event is None:
+            return True, "That raid no longer exists, so nothing was saved."
+        now = datetime.now(UTC)
+        if state.date_touched or state.schedule_changed:
+            start, end = state.planned(now)
+        else:  # Only text/requirements changed: keep the current date, even if it moved on meanwhile
+            start, end = event.occurrence_start, event.occurrence_end
+        if end <= now:
+            return False, "That raid would already be over. Change the date or time"
+        draft = RaidDraft(state.title, state.description or "", state.min_item_level, state.enchants_required,
+                          state.consumables_required, state.start_minute, state.duration_minutes, state.weekdays)
+        await self.repo.update_event(event.id, event.guild_id, draft, start, end, interaction.user.id,
+                                     rearm_start=start > now and start != event.occurrence_start)
+        updated = await self.repo.get_event(event.id)
+        try:
+            await self.refresh(updated)
+        except discord.HTTPException:
+            log.exception("Could not update the sign-up message of raid #%s", event.id)
+        log.info("Raid #%s edited by %s", event.id, interaction.user)
+        link = ""
+        if updated.message_id:
+            link = f" https://discord.com/channels/{updated.guild_id}/{updated.channel_id}/{updated.message_id}"
+        return True, f"✅ Raid #{event.id} updated.{link}"
 
     # ---------- Officer options: skip / cancel ----------
     async def _notify_cancelled(self, event: RaidEvent, user_ids: list[int], cancelled_by: str, extra: str) -> None:

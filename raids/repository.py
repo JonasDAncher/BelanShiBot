@@ -51,15 +51,20 @@ class RaidRepository:
         return event_id
 
     async def update_event(self, event_id: int, guild_id: int, draft: RaidDraft,
-                           start: datetime, end: datetime, user_id: int) -> bool:
-        """Edits keep the current cycle, so existing sign-ups are preserved."""
+                           start: datetime, end: datetime, user_id: int, *, rearm_start: bool = False) -> bool:
+        """Edits keep the current cycle, so existing sign-ups are preserved.
+
+        `rearm_start`: the raid was moved to a later start, so its start (embed + ping) must be handled again.
+        """
         rowcount, _ = await self.db.execute(
             "UPDATE raid_events SET title = %s, description = %s, min_item_level = %s, enchants_required = %s, "
             "consumables_required = %s, start_minute = %s, duration_minutes = %s, weekdays = %s, "
-            "occurrence_start = %s, occurrence_end = %s, updated_by = %s WHERE id = %s AND guild_id = %s",
+            "occurrence_start = %s, occurrence_end = %s, updated_by = %s, "
+            "reminded_cycle = IF(%s, LEAST(reminded_cycle, cycle - 1), reminded_cycle) "
+            "WHERE id = %s AND guild_id = %s",
             (draft.title, draft.description, draft.min_item_level, draft.enchants_required,
              draft.consumables_required, draft.start_minute, draft.duration_minutes, draft.weekdays,
-             _naive_utc(start), _naive_utc(end), user_id, event_id, guild_id),
+             _naive_utc(start), _naive_utc(end), user_id, rearm_start, event_id, guild_id),
         )
         return rowcount > 0
 

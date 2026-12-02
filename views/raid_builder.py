@@ -1,4 +1,4 @@
-"""Step-by-step raid builder: a private draft message with one button per field and a Publish button."""
+"""Step-by-step raid builder and editor: a private draft with one button per field and a Publish / Save button."""
 from __future__ import annotations
 
 import logging
@@ -10,9 +10,10 @@ from zoneinfo import ZoneInfo
 import discord
 from discord import ui
 
+from raids.entities import RaidEvent
 from raids.schedule import (
-    UTC, ScheduleError, format_days, format_duration, format_start, local_datetime, parse_date, parse_days,
-    parse_duration, parse_time,
+    UTC, ScheduleError, format_days, format_duration, format_start, local_datetime, occurrence_at, parse_date,
+    parse_days, parse_duration, parse_time,
 )
 
 log = logging.getLogger(__name__)
@@ -35,6 +36,31 @@ class RaidBuilderState:
     min_item_level: int | None = None
     enchants_required: bool = False
     consumables_required: bool = False
+    # ----- Editing an existing raid -----
+    event_id: int | None = None
+    original_schedule: tuple[int, int, int] | None = None  # (start_minute, weekdays, duration) when opened
+    date_touched: bool = False  # The officer set Date & time explicitly
+
+    @classmethod
+    def from_event(cls, event: RaidEvent) -> "RaidBuilderState":
+        """An editor pre-filled with a raid's current values; the date is that of its current/next raid."""
+        return cls(
+            timezone=event.timezone, channel_id=event.channel_id, title=event.title,
+            description=event.description or None,
+            first_date=event.occurrence_start.astimezone(ZoneInfo(event.timezone)).date(),
+            start_minute=event.start_minute, weekdays=event.weekdays, duration_minutes=event.duration_minutes,
+            min_item_level=event.min_item_level, enchants_required=event.enchants_required,
+            consumables_required=event.consumables_required, event_id=event.id,
+            original_schedule=(event.start_minute, event.weekdays, event.duration_minutes),
+        )
+
+    @property
+    def editing(self) -> bool:
+        return self.event_id is not None
+
+    @property
+    def schedule_changed(self) -> bool:
+        return (self.start_minute, self.weekdays, self.duration_minutes) != self.original_schedule
 
     def checklist(self) -> list[tuple[str, bool]]:
         return [
@@ -59,16 +85,36 @@ class RaidBuilderState:
         start = self.first_start
         return None if start is None else start + timedelta(minutes=self.duration_minutes)
 
+    def planned(self, now: datetime | None = None) -> tuple[datetime, datetime] | None:
+        """When the (next) raid will be once saved.
 
-# Saves and posts the raid; returns the sign-up's link, or None if it couldn't be posted
-PublishHandler = Callable[[discord.Interaction, RaidBuilderState], Awaitable[str | None]]
+        New raid, or Date & time set explicitly: exactly that date and time.
+        Editing with only the start time, days or duration changed: the next raid on the new schedule.
+        Editing anything else: the current date stays (`first_date`, unchanged).
+        """
+        if self.editing and not self.date_touched and self.schedule_changed and self.complete:
+            return occurrence_at(self.start_minute, self.duration_minutes, self.weekdays, self.timezone,
+                                 now or datetime.now(UTC))
+        start = self.first_start
+        return None if start is None else (start, start + timedelta(minutes=self.duration_minutes))
+
+
+# Saves the raid (posting or updating its sign-up). Returns (done, text): the final message to show,
+# or (False, error) to bring the draft back with that error.
+PublishHandler = Callable[[discord.Interaction, RaidBuilderState], Awaitable[tuple[bool, str]]]
 
 
 # ---------- Rendering ----------
 def builder_content(state: RaidBuilderState, error: str | None = None) -> str:
     checks = " · ".join(f"{'✅' if done else '⬜'} {name}" for name, done in state.checklist())
-    text = ("**New raid**: fill in each field with the buttons below, then press **Publish**.\n"
-            f"Required: {checks}")
+    if state.editing:
+        text = (f"**Editing raid #{state.event_id}**: change any field with the buttons below, "
+                "then press **Save changes**. Sign-ups are kept.")
+        if not state.complete:
+            text += f"\nRequired: {checks}"
+    else:
+        text = ("**New raid**: fill in each field with the buttons below, then press **Publish**.\n"
+                f"Required: {checks}")
     if error:
         text += f"\n⚠️ {error}"
     return text
@@ -80,15 +126,15 @@ def builder_embed(state: RaidBuilderState) -> discord.Embed:
         description=state.description or "*No description yet*",
         colour=discord.Colour.blurple() if state.complete else discord.Colour.light_grey(),
     )
-    start = state.first_start
-    if start is not None:
-        ts = int(start.timestamp())
+    planned = state.planned()
+    if planned is not None:
+        ts = int(planned[0].timestamp())
         first = f"<t:{ts}:F> · <t:{ts}:R>"
     elif state.start_minute is not None:
         first = f"Date not set, {format_start(state.start_minute)}"
     else:
         first = "Not set"
-    embed.add_field(name="🗓️ First raid", value=first, inline=False)
+    embed.add_field(name="🗓️ Next raid" if state.editing else "🗓️ First raid", value=first, inline=False)
     embed.add_field(name="🔁 Repeats on", value=format_days(state.weekdays) if state.weekdays else "Not set")
     embed.add_field(name="⏱️ Duration", value=format_duration(state.duration_minutes))
     embed.add_field(name="📢 Channel", value=f"<#{state.channel_id}>")
@@ -135,6 +181,9 @@ class RaidBuilderView(ui.View):
         self.user_id = user_id
         self.state = state
         self.on_publish = on_publish
+        if state.editing:
+            self.publish.label, self.publish.emoji = "Save changes", "💾"
+            self.discard.label = "Discard changes"
         self._sync_buttons()
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
@@ -190,9 +239,9 @@ class RaidBuilderView(ui.View):
             start = local_datetime(first_date, start_minute, s.timezone)
             if start + timedelta(minutes=s.duration_minutes) <= now:
                 raise ScheduleError("That raid would already be over. Pick a later date or time")
-            s.first_date, s.start_minute = first_date, start_minute
+            s.first_date, s.start_minute, s.date_touched = first_date, start_minute, True
 
-        await self._ask(interaction, "First raid", [
+        await self._ask(interaction, "Next raid" if s.editing else "First raid", [
             ui.TextInput(label="Date", max_length=20, placeholder="03.12  /  2026-12-03  /  thu  /  tomorrow",
                          default=s.first_date.strftime("%d.%m.%Y") if s.first_date else None),
             ui.TextInput(label=f"Start time (24h, {s.timezone})"[:45], max_length=8, placeholder="19:30",
@@ -255,23 +304,24 @@ class RaidBuilderView(ui.View):
         if not self.state.complete:  # Button is disabled then, but be safe
             await self.refresh(interaction, "Fill in all required fields first")
             return
-        if self.state.first_end <= datetime.now(UTC):
-            await self.refresh(interaction, "The first raid would already be over. Change the date or time")
+        if self.state.planned()[1] <= datetime.now(UTC):
+            await self.refresh(interaction, "That raid would already be over. Change the date or time")
             return
-        await interaction.response.edit_message(content="Publishing…", embed=None, view=None)
-        link = await self.on_publish(interaction, self.state)
-        if link is None:  # Bring the draft back so nothing is lost
-            await interaction.edit_original_response(
-                content=builder_content(self.state, "I couldn't post in that channel. Check my permissions there"),
-                embed=builder_embed(self.state), view=self)
+        await interaction.response.edit_message(content="Saving…" if self.state.editing else "Publishing…",
+                                                embed=None, view=None)
+        done, text = await self.on_publish(interaction, self.state)
+        if not done:  # Bring the draft back so nothing is lost
+            await interaction.edit_original_response(content=builder_content(self.state, text),
+                                                     embed=builder_embed(self.state), view=self)
             return
         self.stop()
-        await interaction.edit_original_response(content=f"✅ Published: {link}")
+        await interaction.edit_original_response(content=text)
 
     @ui.button(label="Discard", emoji="🗑️", style=discord.ButtonStyle.danger, row=2)
     async def discard(self, interaction: discord.Interaction, button: ui.Button) -> None:
         self.stop()
-        await interaction.response.edit_message(content="Draft discarded.", embed=None, view=None)
+        text = "Changes discarded; the raid is unchanged." if self.state.editing else "Draft discarded."
+        await interaction.response.edit_message(content=text, embed=None, view=None)
 
 
 def _local_today(tz_name: str) -> date:

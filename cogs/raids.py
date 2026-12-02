@@ -178,13 +178,16 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
             view=RaidBuilderView(interaction.user.id, state, self._publish_from_builder), ephemeral=True,
         )
 
-    async def _publish_from_builder(self, interaction: discord.Interaction, state: RaidBuilderState) -> str | None:
-        """Publish button: save the draft and post the public sign-up. Returns its link, or None on failure."""
+    async def _publish_from_builder(self, interaction: discord.Interaction,
+                                    state: RaidBuilderState) -> tuple[bool, str]:
+        """Publish button: save the draft and post the public sign-up."""
         draft = RaidDraft(state.title, state.description, state.min_item_level, state.enchants_required,
                           state.consumables_required, state.start_minute, state.duration_minutes, state.weekdays)
         message = await self._create_and_post(interaction, state.channel_id, state.timezone, draft,
                                               state.first_start, state.first_end)
-        return None if message is None else message.jump_url
+        if message is None:
+            return False, "I couldn't post in that channel. Check my permissions there"
+        return True, f"✅ Published: {message.jump_url}"
 
     async def _create(self, interaction: discord.Interaction, form: RaidForm, channel: discord.TextChannel,
                       min_item_level: int | None, enchants: bool, consumables: bool) -> None:
@@ -205,50 +208,23 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
         )
 
     # ---------- /raid edit ----------
-    @app_commands.command(name="edit", description="Edit a raid (officers & admins)")
+    @app_commands.command(name="edit", description="Edit any field of a raid (officers & admins)")
     @raid_manager_only()
-    @app_commands.describe(
-        event="The raid to edit",
-        min_item_level="New minimum item level (0 = no minimum, leave empty to keep)",
-        enchants="Change whether enchants are required (leave empty to keep)",
-        consumables="Change whether consumables are required (leave empty to keep)",
-    )
-    async def edit(self, interaction: discord.Interaction, event: int, min_item_level: Optional[MinIlvl] = None,
-                   enchants: Optional[bool] = None, consumables: Optional[bool] = None) -> None:
+    @app_commands.describe(event="The raid to edit")
+    async def edit(self, interaction: discord.Interaction, event: int) -> None:
         current = await self.repo.get_event(event, interaction.guild_id)
         if current is None:
             await send_temp(interaction, f"I can't find raid #{event} on this server.")
             return
-
-        async def handler(inter: discord.Interaction, form: RaidForm) -> None:
-            await self._edit(inter, event, form, min_item_level, enchants, consumables)
-
-        await interaction.response.send_modal(RaidFormModal(title=f"Edit raid #{current.id}", handler=handler, initial=current))
+        state = RaidBuilderState.from_event(current)
+        await interaction.response.send_message(
+            builder_content(state), embed=builder_embed(state),
+            view=RaidBuilderView(interaction.user.id, state, self.service.save_edit), ephemeral=True,
+        )
 
     @edit.autocomplete("event")
     async def _edit_event_choices(self, interaction: discord.Interaction, current: str):
         return await self._event_choices(interaction, current)
-
-    async def _edit(self, interaction: discord.Interaction, event_id: int, form: RaidForm,
-                    min_item_level: int | None, enchants: bool | None, consumables: bool | None) -> None:
-        await interaction.response.defer(ephemeral=True)
-        event = await self.repo.get_event(event_id, interaction.guild_id)  # Re-read: it may have changed meanwhile
-        if event is None:
-            await interaction.followup.send("That raid was deleted while you were editing it.", ephemeral=True)
-            return
-        ilvl = event.min_item_level if min_item_level is None else (min_item_level or None)
-        draft = RaidDraft(
-            form.title, form.description, ilvl,
-            event.enchants_required if enchants is None else enchants,
-            event.consumables_required if consumables is None else consumables,
-            form.start_minute, form.duration_minutes, form.weekdays,
-        )
-        start, end = occurrence_at(form.start_minute, form.duration_minutes, form.weekdays,
-                                   event.timezone, datetime.now(UTC))
-        await self.repo.update_event(event.id, interaction.guild_id, draft, start, end, interaction.user.id)
-        await self.service.refresh(await self.repo.get_event(event.id))  # Same cycle: sign-ups are kept
-        log.info("Raid #%s edited by %s", event.id, interaction.user)
-        await interaction.followup.send(f"✅ Raid #{event.id} updated.", ephemeral=True)
 
     # ---------- /raid delete ----------
     @app_commands.command(name="delete", description="Delete a raid and its sign-ups (officers & admins)")

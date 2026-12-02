@@ -221,7 +221,21 @@ class RaidOptionsView(ui.View):
             content=question, view=ConfirmView(self.user_id, on_confirm, label=label, on_cancel=on_back,
                                                cancel_label="Back"))
 
-    @ui.button(label="Skip this one", emoji="⏭️", style=discord.ButtonStyle.primary)
+    @ui.button(label="Edit raid", emoji="✏️", style=discord.ButtonStyle.primary)
+    async def edit_raid(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        from views.raid_builder import RaidBuilderState, RaidBuilderView, builder_content, builder_embed
+        service = interaction.client.raids
+        event = await service.repo.get_event(self.event.id, interaction.guild_id)  # Latest values
+        if event is None:
+            await interaction.response.edit_message(content="That raid no longer exists.", view=None)
+            return
+        self.stop()
+        state = RaidBuilderState.from_event(event)
+        await interaction.response.edit_message(
+            content=builder_content(state), embed=builder_embed(state),
+            view=RaidBuilderView(self.user_id, state, service.save_edit))
+
+    @ui.button(label="Skip this one", emoji="⏭️", style=discord.ButtonStyle.secondary)
     async def skip(self, interaction: discord.Interaction, button: ui.Button) -> None:
         start = int(self.event.occurrence_start.timestamp())
         await self._confirm(
@@ -231,7 +245,7 @@ class RaidOptionsView(ui.View):
             "Skip it", self._do_skip,
         )
 
-    @ui.button(label="End raid", emoji="🏁", style=discord.ButtonStyle.primary)
+    @ui.button(label="End raid", emoji="🏁", style=discord.ButtonStyle.secondary)
     async def end_raid(self, interaction: discord.Interaction, button: ui.Button) -> None:
         await self._confirm(
             interaction,
