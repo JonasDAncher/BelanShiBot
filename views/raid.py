@@ -20,6 +20,9 @@ from utils import send_temp
 
 log = logging.getLogger(__name__)
 
+# A blank line at the end of an embed section. Discord drops trailing newlines, so the line holds a zero-width space.
+SPACER = "\n\u200b"
+
 ROLE_EMOJI = {Role.TANK: "🛡️", Role.HEALER: "💚", Role.DPS: "⚔️"}
 
 
@@ -46,9 +49,10 @@ def build_raid_embed(event: RaidEvent, signups: list[Signup]) -> discord.Embed:
         f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
         f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>"
     )
+    description = f"{when}\n\n{event.description}" if event.description else when
     embed = discord.Embed(
         title=event.title,
-        description=f"{when}\n\n{event.description}" if event.description else when,
+        description=description + SPACER,
         colour=discord.Colour.blurple(),
     )
 
@@ -59,6 +63,7 @@ def build_raid_embed(event: RaidEvent, signups: list[Signup]) -> discord.Embed:
             f"Item level: {ilvl}\n"
             f"Enchants: {'✅ Required' if event.enchants_required else '➖ Not required'}\n"
             f"Consumables: {'✅ Required' if event.consumables_required else '➖ Not required'}"
+            + SPACER
         ),
         inline=False,
     )
@@ -80,7 +85,8 @@ def build_cancelled_embed(event: RaidEvent, signups: list[Signup], cancelled_by:
     embed = build_raid_embed(event, signups)
     embed.title = f"❌ CANCELLED: {event.title}"[:256]
     embed.colour = discord.Colour.red()
-    embed.description = f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} and will not repeat.**"
+    embed.description = (f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} "
+                         f"and will not repeat.**{SPACER}")
     embed.set_footer(text=f"Raid #{event.id} • Cancelled")
     return embed
 
