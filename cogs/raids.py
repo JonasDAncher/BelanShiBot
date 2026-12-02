@@ -47,11 +47,11 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
     async def rollover_loop(self) -> None:
         try:
             now = datetime.now(UTC)
-            for event in await self.repo.due_reminders(now, config.RAID_REMINDER_GRACE):
+            for event in await self.repo.started_unannounced(now):
                 try:
-                    await self.service.send_start_reminder(event)
+                    await self.service.handle_start(event, now)
                 except Exception:
-                    log.exception("Start reminder failed for raid #%s", event.id)
+                    log.exception("Handling the start of raid #%s failed", event.id)
             for event in await self.repo.due_events(now):
                 try:
                     await self._roll_over(event, now)

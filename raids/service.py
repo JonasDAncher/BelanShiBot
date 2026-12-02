@@ -112,6 +112,22 @@ class RaidService:
         await self.release_participants(event.guild_id, user_ids)
         return updated
 
+    async def end_occurrence(self, event: RaidEvent, ended_by: str) -> RaidEvent | None:
+        """Finish the running raid now and post the sign-up for the next date.
+
+        Returns the updated event, or None if it had already moved on.
+        """
+        start, end = occurrence_at(event.start_minute, event.duration_minutes, event.weekdays,
+                                   event.timezone, max(event.occurrence_end, datetime.now(UTC)))
+        rolled = await self.repo.roll_over(event.id, event.cycle, start, end)
+        if rolled is None:
+            return None
+        updated, user_ids = rolled
+        log.info("Raid #%s ended early by %s", event.id, ended_by)
+        await self.repost(updated)
+        await self.release_participants(event.guild_id, user_ids)
+        return updated
+
     async def cancel_event(self, event: RaidEvent, cancelled_by: str) -> None:
         """Stop the raid for good. The sign-up message stays, marked as cancelled and without buttons."""
         signups = await self.repo.get_signups(event.id, event.cycle)
@@ -184,11 +200,24 @@ class RaidService:
             except discord.HTTPException:
                 log.exception("Could not remove %s from user %s in %s", role.name, user_id, guild.name)
 
-    # ---------- Start reminder ----------
-    async def send_start_reminder(self, event: RaidEvent) -> None:
-        """Ping RaidParticipant in the sign-up channel when the raid starts (once per occurrence)."""
+    # ---------- Raid start ----------
+    async def handle_start(self, event: RaidEvent, now: datetime) -> None:
+        """When a raid starts: show it as in progress, and ping RaidParticipant (once per occurrence).
+
+        The ping is skipped if the bot only notices more than RAID_REMINDER_GRACE seconds late (e.g. after downtime).
+        """
         if not await self.repo.claim_reminder(event.id, event.cycle):
-            return  # Already sent
+            return  # Already handled
+        try:
+            await self.refresh(event)  # build_raid_embed shows it as in progress now
+        except discord.HTTPException:
+            log.exception("Could not mark raid #%s as in progress", event.id)
+        if (now - event.occurrence_start).total_seconds() > config.RAID_REMINDER_GRACE:
+            log.info("Raid #%s started a while ago; no start reminder sent", event.id)
+            return
+        await self._send_start_reminder(event)
+
+    async def _send_start_reminder(self, event: RaidEvent) -> None:
         if not await self.repo.get_signups(event.id, event.cycle):
             log.info("Raid #%s started with no sign-ups; no reminder sent", event.id)
             return  # Pinging the role would only reach people from other raids

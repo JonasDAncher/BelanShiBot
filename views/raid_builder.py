@@ -18,7 +18,7 @@ from raids.schedule import (
 log = logging.getLogger(__name__)
 
 BUILDER_TIMEOUT = 30 * 60  # Seconds of inactivity before the draft's buttons stop working
-DEFAULT_DURATION = 3 * 60  # Minutes
+DEFAULT_DURATION = 2 * 60 + 30  # Minutes
 
 
 @dataclass
@@ -191,8 +191,6 @@ class RaidBuilderView(ui.View):
             if start + timedelta(minutes=s.duration_minutes) <= now:
                 raise ScheduleError("That raid would already be over. Pick a later date or time")
             s.first_date, s.start_minute = first_date, start_minute
-            if not s.weekdays:  # Handy default: repeat on the same weekday
-                s.weekdays = 1 << first_date.weekday()
 
         await self._ask(interaction, "First raid", [
             ui.TextInput(label="Date", max_length=20, placeholder="03.12  /  2026-12-03  /  thu  /  tomorrow",
@@ -203,11 +201,20 @@ class RaidBuilderView(ui.View):
 
     @ui.button(label="Repeats on", emoji="🔁", row=0)
     async def days_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        s = self.state
+
         def apply(values: list[str]) -> None:
-            self.state.weekdays = parse_days(values[0])
+            s.weekdays = parse_days(values[0])
+
+        if s.weekdays:
+            default = format_days(s.weekdays)
+        elif s.first_date is not None:  # Suggest the weekday of the first raid
+            default = format_days(1 << s.first_date.weekday())
+        else:
+            default = None
         await self._ask(interaction, "Repeats on", [ui.TextInput(
             label="Days of the week", max_length=60, placeholder="Thu, Sun  /  mon-wed  /  weekends  /  daily",
-            default=format_days(self.state.weekdays) if self.state.weekdays else None)], apply)
+            default=default)], apply)
 
     @ui.button(label="Duration", emoji="⏱️", row=0)
     async def duration_button(self, interaction: discord.Interaction, button: ui.Button) -> None:

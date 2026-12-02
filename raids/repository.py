@@ -1,7 +1,7 @@
 """All SQL for raids lives here."""
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import config
 from db import Database
@@ -118,12 +118,12 @@ class RaidRepository:
             return RaidEvent.from_row(await cur.fetchone()), finished
 
     # ---------- Start reminders ----------
-    async def due_reminders(self, now: datetime, grace_seconds: int) -> list[RaidEvent]:
-        """Raids that started within the last `grace_seconds` and haven't had their reminder yet."""
+    async def started_unannounced(self, now: datetime) -> list[RaidEvent]:
+        """Raids that are running now and whose start hasn't been handled yet (embed + ping)."""
         rows = await self.db.fetchall(
             "SELECT * FROM raid_events WHERE active = 1 AND reminded_cycle < cycle "
-            "AND occurrence_start <= %s AND occurrence_start > %s",
-            (_naive_utc(now), _naive_utc(now - timedelta(seconds=grace_seconds))),
+            "AND occurrence_start <= %s AND occurrence_end > %s",
+            (_naive_utc(now), _naive_utc(now)),
         )
         return [RaidEvent.from_row(r) for r in rows]
 

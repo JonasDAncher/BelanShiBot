@@ -44,16 +44,22 @@ def _column(signups: list[Signup], limit: int = 1000) -> str:
 
 def build_raid_embed(event: RaidEvent, signups: list[Signup]) -> discord.Embed:
     start, end = int(event.occurrence_start.timestamp()), int(event.occurrence_end.timestamp())
+    active = is_in_progress(event)
     # <t:..> timestamps are rendered in every viewer's own time zone by Discord
-    when = (
-        f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
-        f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>"
-    )
+    if active:
+        when = (
+            f"🟢 **Raid in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
+        )
+    else:
+        when = (
+            f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
+            f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>"
+        )
     description = f"{when}\n\n{event.description}" if event.description else when
     embed = discord.Embed(
-        title=event.title,
+        title=f"🟢 {event.title}" if active else event.title,
         description=description + SPACER,
-        colour=discord.Colour.blurple(),
+        colour=discord.Colour.green() if active else discord.Colour.blurple(),
     )
 
     ilvl = f"**{event.min_item_level}+**" if event.min_item_level else "No minimum"
@@ -76,8 +82,13 @@ def build_raid_embed(event: RaidEvent, signups: list[Signup]) -> discord.Embed:
     embed.add_field(name=f"⚔️ DPS ({len(by_role[Role.DPS])})",
                     value=_column(by_role[Role.DPS]), inline=True)
 
-    embed.set_footer(text=f"Raid #{event.id} • Repeats {format_days(event.weekdays)} • {len(signups)} signed up")
+    status = "In progress" if active else f"Repeats {format_days(event.weekdays)}"
+    embed.set_footer(text=f"Raid #{event.id} • {status} • {len(signups)} signed up")
     return embed
+
+
+def is_in_progress(event: RaidEvent) -> bool:
+    return event.occurrence_start <= datetime.now(timezone.utc) < event.occurrence_end
 
 
 def build_cancelled_embed(event: RaidEvent, signups: list[Signup], cancelled_by: str) -> discord.Embed:
@@ -166,9 +177,12 @@ class RaidView(ui.View):
 
 # ---------- Officer options menu ----------
 def options_text(event: RaidEvent) -> str:
-    start = int(event.occurrence_start.timestamp())
-    return (f"**{discord.utils.escape_markdown(event.title)}** (#{event.id}), next on <t:{start}:F>\n"
-            "What do you want to do?")
+    title = f"**{discord.utils.escape_markdown(event.title)}** (#{event.id})"
+    if is_in_progress(event):
+        when = f"in progress, ends <t:{int(event.occurrence_end.timestamp())}:t>"
+    else:
+        when = f"next on <t:{int(event.occurrence_start.timestamp())}:F>"
+    return f"{title}, {when}\nWhat do you want to do?"
 
 
 class RaidOptionsView(ui.View):
@@ -178,6 +192,8 @@ class RaidOptionsView(ui.View):
         super().__init__(timeout=180)
         self.event = event
         self.user_id = user_id
+        # A running raid can be ended early; an upcoming one can be skipped
+        self.remove_item(self.skip if is_in_progress(event) else self.end_raid)
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return interaction.user.id == self.user_id
@@ -215,7 +231,16 @@ class RaidOptionsView(ui.View):
             "Skip it", self._do_skip,
         )
 
-    @ui.button(label="Cancel raid", emoji="❌", style=discord.ButtonStyle.danger)
+    @ui.button(label="End raid", emoji="🏁", style=discord.ButtonStyle.primary)
+    async def end_raid(self, interaction: discord.Interaction, button: ui.Button) -> None:
+        await self._confirm(
+            interaction,
+            f"End **{discord.utils.escape_markdown(self.event.title)}** now and post the sign-up for the next date?\n"
+            "-# Sign-ups for this raid are cleared and nobody is pinged.",
+            "End raid", self._do_end,
+        )
+
+    @ui.button(label="Cancel raid", emoji="❌", style=discord.ButtonStyle.secondary)
     async def cancel_raid(self, interaction: discord.Interaction, button: ui.Button) -> None:
         await self._confirm(
             interaction,
@@ -241,6 +266,15 @@ class RaidOptionsView(ui.View):
         if updated is None:
             return "That raid has moved on to its next date in the meantime. Nothing was changed."
         return f"⏭️ Skipped. Next date: <t:{int(updated.occurrence_start.timestamp())}:F>"
+
+    @staticmethod
+    async def _do_end(interaction: discord.Interaction, event: RaidEvent) -> str:
+        if not is_in_progress(event):
+            return "That raid isn't running right now, so there's nothing to end."
+        updated = await interaction.client.raids.end_occurrence(event, interaction.user.display_name)
+        if updated is None:
+            return "That raid has moved on to its next date in the meantime. Nothing was changed."
+        return f"🏁 Raid ended. Next date: <t:{int(updated.occurrence_start.timestamp())}:F>"
 
     @staticmethod
     async def _do_cancel(interaction: discord.Interaction, event: RaidEvent) -> str:
