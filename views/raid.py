@@ -39,7 +39,8 @@ def _column(signups: list[Signup], limit: int = 800) -> str:
     return "\n".join(lines)
 
 
-def _requirements(event: RaidEvent) -> str:
+def _requirements(event) -> str:
+    """`event` is a RaidEvent, or the raid builder's draft (same attribute names)."""
     ilvl = f"**{event.min_item_level}+**" if event.min_item_level else "No minimum"
     return (
         "## 📋 Requirements\n"
@@ -53,8 +54,8 @@ def _divider() -> ui.Separator:
     return ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small)
 
 
-def _raid_box(event: RaidEvent, signups: list[Signup], *, title: str, body: str, footer: str,
-              colour: discord.Colour) -> ui.Container:
+def raid_box(event, signups: list[Signup], *, title: str, body: str, footer: str,
+             colour: discord.Colour) -> ui.Container:
     """The raid in a box, divided into: title | schedule and description, requirements | sign-ups | footer.
 
     The sign-up lists are below each other (the newer message format has no side-by-side columns).
@@ -76,21 +77,25 @@ def _raid_box(event: RaidEvent, signups: list[Signup], *, title: str, body: str,
     )
 
 
+def schedule_text(start_at: datetime, end_at: datetime, duration_minutes: int) -> str:
+    """The date/duration lines (or the "in progress" line while it's running)."""
+    start, end = int(start_at.timestamp()), int(end_at.timestamp())
+    # <t:..> timestamps are rendered in every viewer's own time zone by Discord
+    if start_at <= datetime.now(timezone.utc) < end_at:
+        return f"🟢 **Raid in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
+    return (f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
+            f"⏱️ {format_duration(duration_minutes)}, ends <t:{end}:t>")
+
+
 def build_raid_layout(event: RaidEvent, signups: list[Signup], *, buttons: bool = True) -> ui.LayoutView:
     """The sign-up message, in Discord's newer message format."""
-    start, end = int(event.occurrence_start.timestamp()), int(event.occurrence_end.timestamp())
     active = is_in_progress(event)
-    # <t:..> timestamps are rendered in every viewer's own time zone by Discord
-    if active:
-        when = f"🟢 **Raid in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
-    else:
-        when = (f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
-                f"⏱️ {format_duration(event.duration_minutes)}, ends <t:{end}:t>")
+    when = schedule_text(event.occurrence_start, event.occurrence_end, event.duration_minutes)
     title = f"{'🟢 ' if active else ''}{event.title}"
     body = when + (f"\n\n{event.description}" if event.description else "")
     status = "In progress" if active else f"Repeats {format_days(event.weekdays)}"
     view = ui.LayoutView(timeout=None)
-    view.add_item(_raid_box(
+    view.add_item(raid_box(
         event, signups, title=title, body=body, footer=f"Raid #{event.id} • {status} • {len(signups)} signed up",
         colour=discord.Colour.green() if active else discord.Colour.blurple(),
     ))
@@ -107,7 +112,7 @@ def build_cancelled_layout(event: RaidEvent, signups: list[Signup], cancelled_by
     """The sign-up message of a raid that has been cancelled for good (no buttons)."""
     body = f"**This raid has been cancelled by {discord.utils.escape_markdown(cancelled_by)} and will not repeat.**"
     view = ui.LayoutView(timeout=None)
-    view.add_item(_raid_box(event, signups, title=f"❌ CANCELLED: {event.title}", body=body,
+    view.add_item(raid_box(event, signups, title=f"❌ CANCELLED: {event.title}", body=body,
                             footer=f"Raid #{event.id} • Cancelled",
                             colour=discord.Colour.red()))
     return view
@@ -230,7 +235,7 @@ class RaidOptionsView(ui.View):
 
     @ui.button(label="Edit raid", emoji="✏️", style=discord.ButtonStyle.primary)
     async def edit_raid(self, interaction: discord.Interaction, button: ui.Button) -> None:
-        from views.raid_builder import RaidBuilderState, RaidBuilderView, builder_content, builder_embed
+        from views.raid_builder import RaidBuilderState, RaidBuilderView
         service = interaction.client.raids
         event = await service.repo.get_event(self.event.id, interaction.guild_id)  # Latest values
         if event is None:
@@ -238,9 +243,11 @@ class RaidOptionsView(ui.View):
             return
         self.stop()
         state = RaidBuilderState.from_event(event)
-        await interaction.response.edit_message(
-            content=builder_content(state), embed=builder_embed(state),
-            view=RaidBuilderView(self.user_id, state, service.save_edit))
+        signups = await service.repo.get_signups(event.id, event.cycle)
+        # This menu is an older-format message and can't become the editor, so the editor opens below it
+        await interaction.response.edit_message(content=f"✏️ The editor for raid #{event.id} opened below.", view=None)
+        await interaction.followup.send(view=RaidBuilderView(self.user_id, state, service.save_edit, signups),
+                                        ephemeral=True)
 
     @ui.button(label="Skip this one", emoji="⏭️", style=discord.ButtonStyle.secondary)
     async def skip(self, interaction: discord.Interaction, button: ui.Button) -> None:

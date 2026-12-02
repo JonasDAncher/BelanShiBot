@@ -106,6 +106,7 @@ PublishHandler = Callable[[discord.Interaction, RaidBuilderState], Awaitable[tup
 
 # ---------- Rendering ----------
 def builder_content(state: RaidBuilderState, error: str | None = None) -> str:
+    """The instructions above the preview."""
     checks = " · ".join(f"{'✅' if done else '⬜'} {name}" for name, done in state.checklist())
     if state.editing:
         text = (f"**Editing raid #{state.event_id}**: change any field with the buttons below, "
@@ -120,34 +121,37 @@ def builder_content(state: RaidBuilderState, error: str | None = None) -> str:
     return text
 
 
-def builder_embed(state: RaidBuilderState) -> discord.Embed:
-    embed = discord.Embed(
-        title=state.title or "Title not set",
-        description=state.description or "*No description yet*",
-        colour=discord.Colour.blurple() if state.complete else discord.Colour.light_grey(),
-    )
+def preview_box(state: RaidBuilderState, signups: list | None = None) -> ui.Container:
+    """The sign-up exactly as it will be posted (same box, same places), with placeholders for what's missing."""
+    from views.raid import raid_box, schedule_text  # views.raid imports this module lazily too
+
     planned = state.planned()
     if planned is not None:
-        ts = int(planned[0].timestamp())
-        first = f"<t:{ts}:F> · <t:{ts}:R>"
-    elif state.start_minute is not None:
-        first = f"Date not set, {format_start(state.start_minute)}"
+        when = schedule_text(planned[0], planned[1], state.duration_minutes)
+        active = planned[0] <= datetime.now(UTC) < planned[1]
     else:
-        first = "Not set"
-    embed.add_field(name="🗓️ Next raid" if state.editing else "🗓️ First raid", value=first, inline=False)
-    embed.add_field(name="🔁 Repeats on", value=format_days(state.weekdays) if state.weekdays else "Not set")
-    embed.add_field(name="⏱️ Duration", value=format_duration(state.duration_minutes))
-    embed.add_field(name="📢 Channel", value=f"<#{state.channel_id}>")
-    ilvl = f"**{state.min_item_level}+**" if state.min_item_level else "No minimum"
-    embed.add_field(
-        name="📋 Requirements",
-        value=(f"Item level: {ilvl}\n"
-               f"Enchants: {'✅ Required' if state.enchants_required else '➖ Not required'}\n"
-               f"Consumables: {'✅ Required' if state.consumables_required else '➖ Not required'}"),
-        inline=False,
-    )
-    embed.set_footer(text=f"Preview, only you can see this • Times are {state.timezone} time")
-    return embed
+        date_part = (f"Date not set, {format_start(state.start_minute)}" if state.start_minute is not None
+                     else "*Date & time not set*")
+        when = f"🗓️ {date_part}\n⏱️ {format_duration(state.duration_minutes)}"
+        active = False
+    body = when + f"\n\n{state.description or '*No description yet*'}"
+    repeats = f"Repeats {format_days(state.weekdays)}" if state.weekdays else "*Repeats on not set*"
+    prefix = f"Raid #{state.event_id} • " if state.editing else ""
+    footer = (f"{prefix}{repeats} • Posted in <#{state.channel_id}> • Times are {state.timezone} time • "
+              "Preview, only you can see this")
+    if not state.complete:
+        colour = discord.Colour.light_grey()
+    else:
+        colour = discord.Colour.green() if active else discord.Colour.blurple()
+    title = f"{'🟢 ' if active else ''}{state.title or 'Title not set'}"
+    return raid_box(state, signups or [], title=title, body=body, footer=footer, colour=colour)
+
+
+def _status(text: str) -> ui.LayoutView:
+    """A draft message reduced to one line (publishing…, published, discarded)."""
+    view = ui.LayoutView(timeout=None)
+    view.add_item(ui.TextDisplay(text))
+    return view
 
 
 # ---------- Modal for one field ----------
@@ -175,43 +179,71 @@ class FieldModal(ui.Modal):
 
 
 # ---------- The builder ----------
-class RaidBuilderView(ui.View):
-    def __init__(self, user_id: int, state: RaidBuilderState, on_publish: PublishHandler) -> None:
+class RaidBuilderView(ui.LayoutView):
+    """Instructions on top, the preview box, then the field buttons (Discord's newer message format)."""
+
+    def __init__(self, user_id: int, state: RaidBuilderState, on_publish: PublishHandler,
+                 signups: list | None = None) -> None:
         super().__init__(timeout=BUILDER_TIMEOUT)
         self.user_id = user_id
         self.state = state
         self.on_publish = on_publish
-        if state.editing:
-            self.publish.label, self.publish.emoji = "Save changes", "💾"
-            self.discard.label = "Discard changes"
-        self._sync_buttons()
+        self.signups = signups or []  # Shown in the preview when editing
+        self._render()
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
         return interaction.user.id == self.user_id
 
-    def _sync_buttons(self) -> None:
+    def _button(self, label: str, emoji: str | None, handler, *, style=discord.ButtonStyle.secondary,
+                disabled: bool = False) -> ui.Button:
+        button = ui.Button(label=label, emoji=emoji, style=style, disabled=disabled)
+
+        async def callback(interaction: discord.Interaction) -> None:
+            await handler(interaction)
+
+        button.callback = callback
+        return button
+
+    def _render(self, error: str | None = None) -> None:
+        """Rebuild the whole draft from the state."""
         s = self.state
-        self.enchants.label = f"Enchants: {'required' if s.enchants_required else 'not required'}"
-        self.enchants.style = discord.ButtonStyle.success if s.enchants_required else discord.ButtonStyle.secondary
-        self.consumables.label = f"Consumables: {'required' if s.consumables_required else 'not required'}"
-        self.consumables.style = discord.ButtonStyle.success if s.consumables_required else discord.ButtonStyle.secondary
-        self.publish.disabled = not s.complete
-        for button, done in ((self.title_button, bool(s.title)), (self.description_button, bool(s.description)),
-                             (self.date_button, s.first_start is not None), (self.days_button, bool(s.weekdays))):
-            button.style = discord.ButtonStyle.primary if done else discord.ButtonStyle.secondary
+        done = discord.ButtonStyle.primary
+        todo = discord.ButtonStyle.secondary
+        on, off = discord.ButtonStyle.success, discord.ButtonStyle.secondary
+        self.clear_items()
+        self.add_item(ui.TextDisplay(builder_content(s, error)))
+        self.add_item(preview_box(s, self.signups))
+        self.add_item(ui.ActionRow(
+            self._button("Title", "✏️", self._title, style=done if s.title else todo),
+            self._button("Description", "📝", self._description, style=done if s.description else todo),
+            self._button("Date & time", "🗓️", self._date, style=done if s.first_start is not None else todo),
+            self._button("Repeats on", "🔁", self._days, style=done if s.weekdays else todo),
+            self._button("Duration", "⏱️", self._duration),
+        ))
+        self.add_item(ui.ActionRow(
+            self._button("Item level", "📈", self._ilvl),
+            self._button(f"Enchants: {'required' if s.enchants_required else 'not required'}", None,
+                         self._enchants, style=on if s.enchants_required else off),
+            self._button(f"Consumables: {'required' if s.consumables_required else 'not required'}", None,
+                         self._consumables, style=on if s.consumables_required else off),
+        ))
+        self.add_item(ui.ActionRow(
+            self._button("Save changes" if s.editing else "Publish", "💾" if s.editing else "📢", self._publish,
+                         style=discord.ButtonStyle.success, disabled=not s.complete),
+            self._button("Discard changes" if s.editing else "Discard", "🗑️", self._discard,
+                         style=discord.ButtonStyle.danger),
+        ))
 
     async def refresh(self, interaction: discord.Interaction, error: str | None = None) -> None:
-        self._sync_buttons()
-        await interaction.response.edit_message(content=builder_content(self.state, error),
-                                                embed=builder_embed(self.state), view=self)
+        self._render(error)
+        await interaction.response.edit_message(view=self)
 
     async def _ask(self, interaction: discord.Interaction, title: str, inputs: list[ui.TextInput],
                    apply: Callable[[list[str]], None]) -> None:
         await interaction.response.send_modal(FieldModal(self, title, inputs, apply))
 
-    # ----- Row 0: required fields (and duration) -----
-    @ui.button(label="Title", emoji="✏️", row=0)
-    async def title_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    # ----- Row 1: required fields (and duration) -----
+    async def _title(self, interaction: discord.Interaction) -> None:
         def apply(values: list[str]) -> None:
             if not values[0]:
                 raise ScheduleError("The title can't be empty")
@@ -219,8 +251,7 @@ class RaidBuilderView(ui.View):
         await self._ask(interaction, "Raid title", [ui.TextInput(
             label="Title", max_length=100, placeholder="Heroic Raid Night", default=self.state.title)], apply)
 
-    @ui.button(label="Description", emoji="📝", row=0)
-    async def description_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _description(self, interaction: discord.Interaction) -> None:
         def apply(values: list[str]) -> None:
             if not values[0]:
                 raise ScheduleError("The description can't be empty")
@@ -229,8 +260,7 @@ class RaidBuilderView(ui.View):
             label="Description", style=discord.TextStyle.paragraph, max_length=1000,
             placeholder="Anything raiders should know", default=self.state.description)], apply)
 
-    @ui.button(label="Date & time", emoji="🗓️", row=0)
-    async def date_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _date(self, interaction: discord.Interaction) -> None:
         s = self.state
 
         def apply(values: list[str]) -> None:
@@ -248,8 +278,7 @@ class RaidBuilderView(ui.View):
                          default=format_start(s.start_minute) if s.start_minute is not None else None),
         ], apply)
 
-    @ui.button(label="Repeats on", emoji="🔁", row=0)
-    async def days_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _days(self, interaction: discord.Interaction) -> None:
         s = self.state
 
         def apply(values: list[str]) -> None:
@@ -265,17 +294,15 @@ class RaidBuilderView(ui.View):
             label="Days of the week", max_length=60, placeholder="Thu, Sun  /  mon-wed  /  weekends  /  daily",
             default=default)], apply)
 
-    @ui.button(label="Duration", emoji="⏱️", row=0)
-    async def duration_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _duration(self, interaction: discord.Interaction) -> None:
         def apply(values: list[str]) -> None:
             self.state.duration_minutes = parse_duration(values[0])
         await self._ask(interaction, "Duration", [ui.TextInput(
             label="Duration", max_length=16, placeholder="3h  /  2h30m  /  150m",
             default=format_duration(self.state.duration_minutes))], apply)
 
-    # ----- Row 1: optional requirements -----
-    @ui.button(label="Item level", emoji="📈", row=1)
-    async def ilvl_button(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    # ----- Row 2: optional requirements -----
+    async def _ilvl(self, interaction: discord.Interaction) -> None:
         def apply(values: list[str]) -> None:
             text = values[0]
             if not text or text == "0":
@@ -288,40 +315,35 @@ class RaidBuilderView(ui.View):
             label="Minimum item level (empty = none)", required=False, max_length=4, placeholder="650",
             default=str(self.state.min_item_level) if self.state.min_item_level else None)], apply)
 
-    @ui.button(label="Enchants", row=1)
-    async def enchants(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _enchants(self, interaction: discord.Interaction) -> None:
         self.state.enchants_required = not self.state.enchants_required
         await self.refresh(interaction)
 
-    @ui.button(label="Consumables", row=1)
-    async def consumables(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _consumables(self, interaction: discord.Interaction) -> None:
         self.state.consumables_required = not self.state.consumables_required
         await self.refresh(interaction)
 
-    # ----- Row 2: publish / discard -----
-    @ui.button(label="Publish", emoji="📢", style=discord.ButtonStyle.success, row=2, disabled=True)
-    async def publish(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    # ----- Row 3: publish / discard -----
+    async def _publish(self, interaction: discord.Interaction) -> None:
         if not self.state.complete:  # Button is disabled then, but be safe
             await self.refresh(interaction, "Fill in all required fields first")
             return
         if self.state.planned()[1] <= datetime.now(UTC):
             await self.refresh(interaction, "That raid would already be over. Change the date or time")
             return
-        await interaction.response.edit_message(content="Saving…" if self.state.editing else "Publishing…",
-                                                embed=None, view=None)
+        await interaction.response.edit_message(view=_status("Saving…" if self.state.editing else "Publishing…"))
         done, text = await self.on_publish(interaction, self.state)
         if not done:  # Bring the draft back so nothing is lost
-            await interaction.edit_original_response(content=builder_content(self.state, text),
-                                                     embed=builder_embed(self.state), view=self)
+            self._render(text)
+            await interaction.edit_original_response(view=self)
             return
         self.stop()
-        await interaction.edit_original_response(content=text)
+        await interaction.edit_original_response(view=_status(text))
 
-    @ui.button(label="Discard", emoji="🗑️", style=discord.ButtonStyle.danger, row=2)
-    async def discard(self, interaction: discord.Interaction, button: ui.Button) -> None:
+    async def _discard(self, interaction: discord.Interaction) -> None:
         self.stop()
         text = "Changes discarded; the raid is unchanged." if self.state.editing else "Draft discarded."
-        await interaction.response.edit_message(content=text, embed=None, view=None)
+        await interaction.response.edit_message(view=_status(text))
 
 
 def _local_today(tz_name: str) -> date:

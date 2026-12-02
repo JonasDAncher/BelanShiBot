@@ -16,7 +16,7 @@ from raids.schedule import UTC, format_days, format_duration, format_start, occu
 from raids.service import RaidService
 from utils import send_temp
 from views.raid import ConfirmView, RaidForm, RaidFormModal
-from views.raid_builder import RaidBuilderState, RaidBuilderView, builder_content, builder_embed
+from views.raid_builder import RaidBuilderState, RaidBuilderView
 
 log = logging.getLogger(__name__)
 
@@ -179,9 +179,7 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
         settings = await self.repo.get_settings(interaction.guild_id)
         state = RaidBuilderState(timezone=settings.timezone, channel_id=channel.id)
         await interaction.response.send_message(
-            builder_content(state), embed=builder_embed(state),
-            view=RaidBuilderView(interaction.user.id, state, self._publish_from_builder), ephemeral=True,
-        )
+            view=RaidBuilderView(interaction.user.id, state, self._publish_from_builder), ephemeral=True)
 
     async def _publish_from_builder(self, interaction: discord.Interaction,
                                     state: RaidBuilderState) -> tuple[bool, str]:
@@ -222,10 +220,9 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
             await send_temp(interaction, f"I can't find raid #{event} on this server.")
             return
         state = RaidBuilderState.from_event(current)
+        signups = await self.repo.get_signups(current.id, current.cycle)
         await interaction.response.send_message(
-            builder_content(state), embed=builder_embed(state),
-            view=RaidBuilderView(interaction.user.id, state, self.service.save_edit), ephemeral=True,
-        )
+            view=RaidBuilderView(interaction.user.id, state, self.service.save_edit, signups), ephemeral=True)
 
     @edit.autocomplete("event")
     async def _edit_event_choices(self, interaction: discord.Interaction, current: str):
