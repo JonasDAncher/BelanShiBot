@@ -10,7 +10,7 @@ import discord
 from config import GROUP_FULL_REMINDER_DELAY, KEY_GROUP_LIFETIME, LOCK_MESSAGE_LIFETIME
 from models import ClickResult, KeyGroup, Role
 from utils import display_name, send_temp
-from views.key_signup import FlexOffView, KeyView, build_key_content, build_key_embed, build_lock_message
+from views.key_signup import FlexOffView, KeyView, build_key_content, build_key_embed, build_lock_message, key_title
 
 log = logging.getLogger(__name__)
 
@@ -136,12 +136,8 @@ class KeyService:
 
         if on:
             await interaction.response.send_message(
-                f"♾️ **Flex mode is on** for {build_key_embed(group).title}\n"
-                "Press the role buttons to add or remove roles you can play. You're shown as Flex while you "
-                "hold two or more, and you always keep at least one spot: others can only take a Flex spot "
-                "while you still have another role.\n"
-                "-# Press **Disable flex** (or ♾️ FLEX again) to stop. Your roles stay; after that, a role button "
-                "signs you up for just that role.",
+                f"♾️ **Flex mode is on** for {key_title(group)}\n"
+                "-# Press **Disable flex** (or ♾️ FLEX again) to stop.",
                 view=FlexOffView(group_id), ephemeral=True,
             )
             self._flex_messages[(group_id, user.id)] = (interaction, datetime.now(UTC))

@@ -32,21 +32,22 @@ def run_phrase(group: KeyGroup, *, bold_any: bool) -> str:
 def _slot(signup: KeySignup, group: KeyGroup) -> tuple[str, str]:
     """(emoji, text) for a taken slot."""
     if group.is_flex(signup.user_id):
-        return FLEX_EMOJI, f"{_esc(signup.name)} *(Flex)*"
+        return FLEX_EMOJI, f"*{_esc(signup.name)}* ***(Flex)***"
     return "❌", _esc(signup.name)
 
 
+def key_title(group: KeyGroup) -> str:
+    """'Gala wants to run a Iron Docks +12!'"""
+    return f"{_esc(group.creator_name)} wants to run {run_phrase(group, bold_any=False)}!"
+
+
 def build_key_embed(group: KeyGroup) -> discord.Embed:
+    """Everything is in the description: only there can Discord show # / ## heading sizes."""
     level = group.key_level
     if group.any_level:
         color = 0x3498DB  # Any level: neutral blue
     else:
         color = 0x00FF00 if level < 5 else 0xFFFF00 if level <= 7 else 0xFF0000
-    embed = discord.Embed(
-        title=f"{_esc(group.creator_name)} wants to run {run_phrase(group, bold_any=False)}!"[:256],
-        description=group.flavor_text,
-        color=color,
-    )
 
     def single(role: Role, open_text: str) -> str:
         if group.capacity(role) == 0:
@@ -59,10 +60,20 @@ def build_key_embed(group: KeyGroup) -> discord.Embed:
         f"{taken[i][0]} # {i + 1}: {taken[i][1]}" if i < len(taken) else f"⚔️ # {i + 1}: *Open*"
         for i in range(DPS_SLOTS)
     ]
-    embed.add_field(name="TANK", value=single(Role.TANK, "🛡️ Tank open"), inline=False)
-    embed.add_field(name="HEALER", value=single(Role.HEALER, "💚 Healer open"), inline=False)
-    embed.add_field(name="DPS", value="\n".join(dps_lines), inline=False)
-    embed.set_footer(text="Want to receive pings? Use /roles and pick which! • ♾️ Flex: sign up for several roles")
+    description = "\n".join([
+        f"# {key_title(group)}",
+        group.flavor_text,
+        "## **TANK**",
+        single(Role.TANK, "🛡️ Tank open"),
+        "## **HEALER**",
+        single(Role.HEALER, "💚 Healer open"),
+        "## **DPS**",
+        *dps_lines,
+        "",
+        f"{FLEX_EMOJI} Flex: sign up for several roles",
+    ])
+    embed = discord.Embed(description=description[:4096], color=color)
+    embed.set_footer(text="Want to receive pings? Use /roles and pick which!")
     return embed
 
 
