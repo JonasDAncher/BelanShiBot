@@ -11,16 +11,10 @@ from models import Role
 from raids.entities import RaidDraft, RaidEvent, ToggleResult, ToggleStatus
 from raids.repository import RaidRepository
 from raids.schedule import UTC, occurrence_at
-from utils import ensure_raid_role
+from utils import display_name, ensure_raid_role
 from views.raid import RaidView, build_cancelled_embed, build_raid_embed
 
 log = logging.getLogger(__name__)
-
-
-def display_name(user: discord.abc.User) -> str:
-    """Server nickname, else Discord display name, else username (max 64 characters, as stored)."""
-    name = getattr(user, "nick", None) or getattr(user, "global_name", None) or user.name
-    return name[:64]
 
 
 class RaidService:

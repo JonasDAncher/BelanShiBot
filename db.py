@@ -55,6 +55,48 @@ SCHEMA: tuple[str, ...] = (
         COMMENT 'Last cycle whose start reminder was sent' AFTER cycle
     """,
     """
+    CREATE TABLE IF NOT EXISTS key_groups (
+        id               INT UNSIGNED     NOT NULL AUTO_INCREMENT,
+        guild_id         BIGINT UNSIGNED  NOT NULL,
+        channel_id       BIGINT UNSIGNED  NOT NULL,
+        message_id       BIGINT UNSIGNED  NULL,
+        creator_id       BIGINT UNSIGNED  NOT NULL,
+        creator_name     VARCHAR(64)      NOT NULL,
+        dungeon_name     VARCHAR(60)      NULL COMMENT 'NULL = any dungeon',
+        key_level        SMALLINT UNSIGNED NULL COMMENT 'NULL = any level',
+        time_text        VARCHAR(30)      NULL,
+        flavor_text      VARCHAR(300)     NOT NULL,
+        tank_reserved    TINYINT(1)       NOT NULL,
+        healer_reserved  TINYINT(1)       NOT NULL,
+        dps_reserved     TINYINT UNSIGNED NOT NULL,
+        locked           TINYINT(1)       NOT NULL DEFAULT 0,
+        lock_message_id  BIGINT UNSIGNED  NULL,
+        lock_message_at  DATETIME         NULL COMMENT 'UTC',
+        created_at       DATETIME         NOT NULL COMMENT 'UTC',
+        PRIMARY KEY (id),
+        KEY idx_created (created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS key_signups (
+        group_id     INT UNSIGNED    NOT NULL,
+        user_id      BIGINT UNSIGNED NOT NULL,
+        role         ENUM('TANK','HEALER','DPS') NOT NULL,
+        display_name VARCHAR(64)     NOT NULL,
+        signed_at    DATETIME(6)     NOT NULL COMMENT 'UTC; orders first come, first served',
+        PRIMARY KEY (group_id, user_id, role),
+        CONSTRAINT fk_key_signup_group FOREIGN KEY (group_id) REFERENCES key_groups (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS key_flex (
+        group_id INT UNSIGNED    NOT NULL,
+        user_id  BIGINT UNSIGNED NOT NULL,
+        PRIMARY KEY (group_id, user_id),
+        CONSTRAINT fk_key_flex_group FOREIGN KEY (group_id) REFERENCES key_groups (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
     CREATE TABLE IF NOT EXISTS raid_signups (
         event_id     INT UNSIGNED    NOT NULL,
         cycle        INT UNSIGNED    NOT NULL,

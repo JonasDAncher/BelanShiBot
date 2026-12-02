@@ -28,6 +28,12 @@ async def send_temp(interaction: discord.Interaction, content: str, *, seconds: 
         await interaction.response.send_message(content, ephemeral=True, delete_after=seconds)
 
 
+def display_name(user: discord.abc.User) -> str:
+    """Server nickname, else Discord display name, else username (max 64 characters, as stored)."""
+    name = getattr(user, "nick", None) or getattr(user, "global_name", None) or user.name
+    return name[:64]
+
+
 async def ensure_roles(guild: discord.Guild) -> dict[str, discord.Role]:
     """Return the Tank/Healer/DPS roles of a guild, creating any that are missing.
 

@@ -88,20 +88,23 @@ def load(path: Path = CONFIG_PATH) -> CommandScopes:
     return CommandScopes(servers, commands)
 
 
-def apply(tree: app_commands.CommandTree, scopes: CommandScopes) -> None:
+def apply(tree: app_commands.CommandTree, scopes: CommandScopes,
+          missing_ok: frozenset[str] = frozenset()) -> list[str]:
     """Move every globally added command to the servers commands.toml says it belongs on.
 
     Cogs add their commands globally; this is the single place that decides where they end up.
+    Returns warnings about commands.toml (commands in `missing_ok` may be listed without being loaded).
     """
+    warnings: list[str] = []
     loaded = {cmd.name for cmd in tree.get_commands()}
-    for name in scopes.commands.keys() - loaded:
-        log.warning("commands.toml lists /%s, but no loaded extension provides it", name)
+    for name in sorted(scopes.commands.keys() - loaded - missing_ok):
+        warnings.append(f"commands.toml lists /{name}, but no loaded extension provides it")
 
     for command in tree.get_commands():
         scope = scopes.scope_for(command.name)
         if command.name not in scopes.commands:
-            log.warning("/%s is not in commands.toml; registering it on the '%s' server only",
-                        command.name, DEFAULT_SERVER)
+            warnings.append(f"/{command.name} is not in commands.toml; registering it on the "
+                            f"'{DEFAULT_SERVER}' server only")
         if scope.is_global:
             log.info("/%s: global", command.name)
             continue
@@ -109,3 +112,6 @@ def apply(tree: app_commands.CommandTree, scopes: CommandScopes) -> None:
         for guild_id in sorted(scope.guild_ids):
             tree.add_command(command, guild=discord.Object(id=guild_id))
         log.info("/%s: servers %s", command.name, ", ".join(map(str, sorted(scope.guild_ids))) or "none (disabled)")
+    for warning in warnings:
+        log.warning(warning)
+    return warnings

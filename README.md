@@ -11,18 +11,15 @@ Feel free to knick it, or even make pull requests.
 The bot has two commands; [/key](#key) and [/roles](#roles).
 
 ## Key
-The /key command is the main command. It is what users can start a group with. It has 2 required fields, and 4 optional ones.\
+The /key command is the main command. It is what users can start a group with. All 6 fields are optional.\
 ![The key message](/readme_pictures/key_normal.jpg)
 ![Required fields](/readme_pictures/command_menu.jpg)
 
-### Required fields
-The two required fields are `dungeon-name` and `key-level`.
+### Fields
 
-- `dungeon-name` should reflect the dungeon the group was created to run. However, no requirements as to what can go in the field, meaning any string is accepted to better reflect any servers potential colloquialisms. `Any` could also reflect a willingness to run any key.
+- `dungeon-name` should reflect the dungeon the group was created to run. While typing, the current season's Mythic+ dungeons are suggested (short names like `sd` or `uld` work too), but any text is accepted to better reflect any servers potential colloquialisms. Left empty, the run is for 🎲 **any dungeon**. The list lives in `content.py` (`MYTHIC_PLUS_DUNGEONS`).
 
-- `key-level` should reflect the level of the key being run. If the input is >99, it will show up as `any` in the bot's message.
-
-### Optional fields
+- `key-level` should reflect the level of the key being run. Left empty, or 99 or higher, it shows up as `any`.
 
 - `tank` can be set to `0` to indicate that the Tank role is reserved, or left blank to reflect an open tank spot. If set to `0`, no ping will be sent to the Tank role.
 
@@ -33,7 +30,7 @@ The two required fields are `dungeon-name` and `key-level`.
 - `time` should be used to indicate at what time the key run start. This field has no restrictions, no time convertions, and no checks.
 
 ## Key buttons
-The resulting message has 5 buttons attached: `Tank`, `Healer`,`DPS`, `CANCEL`, and `LOCK RUN`.
+The resulting message has 6 buttons: `TANK`, `HEALER`, `DPS` and `FLEX` on the first row, `CANCEL` and `LOCK RUN` below.
 
 ### Role Buttons
 The first three are the role buttons, which users can clicked to sign up for that role. When clicked, the run message is updated to reflect the choice, and the user receives an ephemeral confirmation message.\
@@ -47,6 +44,14 @@ You cannot sign up as filled roles.
 If they key as created with a role completely filled, the associated button will be greyed out, and cannot be clicked. (Note the DPS button)\
 ![Reserved roles](/readme_pictures/reserved_roles.jpg)
 
+### Flex
+`FLEX` switches Flex mode on or off for the person pressing it (a private message confirms it, with a `Disable flex` button). While it's on, the role buttons add or remove roles you can play. Holding two or more roles shows you as ♾️ *(Flex)* in each of them.
+
+- Anyone signing up normally can take a Flex spot, as long as the Flex player keeps another role. Someone holding one role is never bumped, so a Flex sign-up always keeps a spot. In DPS, the Flex player who joined last loses their spot first.
+- A Flex player can't take a spot from anyone.
+- With Flex mode off, pressing a role button signs you up for just that role and drops your other roles.
+- The group only counts as full when every spot is taken by a different person.
+
 ### Cancel & Lock run/Un-lock run
 The following 2 buttons will cancel a run, and lock a run respectively. 
 
@@ -57,6 +62,8 @@ The `LOCK RUN` button will "lock" the run, disabling the role buttons, and send 
 ![Locked run](/readme_pictures/run_locked.jpg)
 
 Once a run has been locked, the `LOCK RUN` button will change into `UN-LOCK`. This button allows the run starter to un-lock the run, allowing users to interact with the role buttons again. 
+
+Groups are saved in the database, so they keep working after a bot restart. After 12 hours, a group's buttons are removed silently.
 
 ## Roles
 The /roles command allows any user to enable and disable /key role pings.\

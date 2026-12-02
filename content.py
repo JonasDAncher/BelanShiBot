@@ -23,6 +23,19 @@ FLAVOR_TEXTS: tuple[str, ...] = (
     "It's going to be a *special* run",
 )
 
+# Mythic+ dungeons suggested by /key (Midnight Season 3). Free text is still allowed.
+# name -> short aliases that also match while typing
+MYTHIC_PLUS_DUNGEONS: dict[str, tuple[str, ...]] = {
+    "Thraegar's Stand": ("ts", "thraegar", "stand"),
+    "Magisters' Terrace": ("mt", "mgt", "magisters"),
+    "Maisara Caverns": ("mc", "maisara", "caverns"),
+    "The Underrot": ("ur", "underrot", "rot"),
+    "Iron Docks": ("id", "docks"),
+    "Sanguine Depths": ("sd", "sanguine"),
+    "The Stonecore": ("sc", "stonecore"),
+    "Uldaman: Legacy of Tyr": ("uld", "uldaman", "ul"),
+}
+
 WELCOME_MESSAGE = """\
 Hello! You've added the __Belan Shi Bot__ to your server. Here's how it works.
 

@@ -13,6 +13,8 @@ load_dotenv()
 
 # ---------- Secrets / environment ----------
 TOKEN: Final[str | None] = os.getenv("DISCORD_TOKEN")
+# Discord user who gets a DM when something needs fixing (empty = nobody)
+ADMIN_USER_ID: Final[int | None] = int(os.getenv("ADMIN_USER_ID", "").strip() or 0) or None
 SYNC_COMMANDS: Final[bool] = os.getenv("SYNC_COMMANDS", "true").lower() in {"1", "true", "yes"}
 
 # ---------- UI timings (seconds) ----------
@@ -20,6 +22,7 @@ DELETE_TIME: Final[int] = 10               # Auto-delete delay for short ephemer
 ROLE_PICKER_LIFETIME: Final[int] = 120     # How long the /roles picker stays alive
 LOCK_MESSAGE_LIFETIME: Final[int] = 14_000 # How long the "Run locked!" message stays
 GROUP_FULL_REMINDER_DELAY: Final[int] = 600  # DM the creator if the group fills after this long
+KEY_GROUP_LIFETIME: Final[int] = 12 * 3600  # After this, a /key group's buttons are removed silently
 
 # ---------- Key command ----------
 ANY_KEY_LEVEL: Final[int] = 99  # Key levels >= this are displayed as "any"
