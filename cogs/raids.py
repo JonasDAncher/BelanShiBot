@@ -272,4 +272,4 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
 
 
 async def setup(bot: commands.Bot) -> None:
-    await bot.add_cog(Raids(bot))  # Which servers get /raid is decided by commands.toml
+    await bot.add_cog(Raids(bot))  # Which servers get /raid is decided by servers.toml

@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
 from typing import Final
 
 from dotenv import load_dotenv
 
-import command_scopes
+import server_settings
 
 load_dotenv()
 
@@ -15,10 +14,6 @@ load_dotenv()
 TOKEN: Final[str | None] = os.getenv("DISCORD_TOKEN")
 # Discord user who gets a DM when something needs fixing (empty = nobody)
 ADMIN_USER_ID: Final[int | None] = int(os.getenv("ADMIN_USER_ID", "").strip() or 0) or None
-# Servers the startup checks skip (no admin DM about them), e.g. unused servers the bot is still in
-ADMIN_IGNORED_GUILDS: Final[frozenset[int]] = frozenset({
-    570190869609709569,  # Quack's guild: dead, not used
-})
 SYNC_COMMANDS: Final[bool] = os.getenv("SYNC_COMMANDS", "true").lower() in {"1", "true", "yes"}
 
 # ---------- UI timings (seconds) ----------
@@ -30,19 +25,6 @@ KEY_GROUP_LIFETIME: Final[int] = 12 * 3600  # After this, a /key group's buttons
 
 # ---------- Key command ----------
 ANY_KEY_LEVEL: Final[int] = 99  # Key levels >= this are displayed as "any"
-
-
-@dataclass(frozen=True)
-class ChannelRule:
-    """Restricts /key to a single channel in a given guild."""
-    channel_id: int
-    wrong_channel_message: str
-
-
-KEY_CHANNEL_RULES: Final[dict[int, ChannelRule]] = {
-    489890364090744892: ChannelRule(786705743336046593, "Wrong channel, Gala..."),  # Test server
-    368116240276914176: ChannelRule(374937731744268289, "Wrong channel, Maya..."),  # Belan Shi
-}
 
 # ---------- Quiz ----------
 QUIZ_ANSWER_TIME: Final[int] = 5
@@ -64,10 +46,12 @@ RAID_ROLLOVER_INTERVAL: Final[int] = 30  # Seconds between checks for finished/s
 RAID_PARTICIPANT_ROLE: Final[str] = "RaidParticipant"  # Given to everyone signed up; pinged when the raid starts
 RAID_REMINDER_GRACE: Final[int] = 15 * 60  # Skip the start reminder if the bot only notices this many seconds late
 
-# ---------- Which commands go to which servers (commands.toml) ----------
-COMMAND_SCOPES: Final = command_scopes.load()
+# ---------- Server-specific settings (servers.toml) ----------
+SERVER_SETTINGS: Final = server_settings.load()
+KEY_CHANNEL_RULES: Final = SERVER_SETTINGS.key_channels   # /key only in these channels
+ADMIN_IGNORED_GUILDS: Final = SERVER_SETTINGS.skip_checks  # Servers the startup checks skip
 
 
 def raids_enabled_in(guild_id: int) -> bool:
     """Whether the raid feature (/raid and the RaidParticipant role) is enabled on this server."""
-    return DB_ENABLED and COMMAND_SCOPES.scope_for("raid").includes(guild_id)
+    return DB_ENABLED and SERVER_SETTINGS.scope_for("raid").includes(guild_id)

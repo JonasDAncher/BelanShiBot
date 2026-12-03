@@ -1,4 +1,4 @@
-"""The /quiz command (guild-specific questions; see commands.toml for where it is registered)."""
+"""The /quiz command (guild-specific questions; see servers.toml for where it is registered)."""
 import discord
 from discord import app_commands
 from discord.ext import commands

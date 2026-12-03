@@ -12,7 +12,7 @@ from discord import app_commands
 from discord.ext import commands
 
 import admin
-import command_scopes
+import server_settings
 import config
 
 log = logging.getLogger("belan_shi")
@@ -59,22 +59,22 @@ class BelanShiBot(commands.Bot):
             await self.load_extension(extension)
             log.info("Loaded extension %s", extension)
 
-        # Where each command goes (commands.toml). /raid is expected to be missing without a database.
+        # Where each command goes (servers.toml). /raid is expected to be missing without a database.
         missing_ok = frozenset() if self.db is not None else frozenset({"raid"})
-        self.startup_problems += command_scopes.apply(self.tree, config.COMMAND_SCOPES, missing_ok)
+        self.startup_problems += server_settings.apply(self.tree, config.SERVER_SETTINGS, missing_ok)
 
         if config.SYNC_COMMANDS:
             synced = await self.tree.sync()  # Global commands
             log.info("Discord confirmed global commands: %s", _names(synced))
-            # Every server in commands.toml is synced, also ones with no commands left, so removed ones disappear
-            for guild_id in sorted(config.COMMAND_SCOPES.known_guild_ids()):
+            # Every server in servers.toml is synced, also ones with no commands left, so removed ones disappear
+            for guild_id in sorted(config.SERVER_SETTINGS.known_guild_ids()):
                 try:
                     synced = await self.tree.sync(guild=discord.Object(id=guild_id))
                     log.info("Discord confirmed commands for server %s: %s", guild_id, _names(synced))
                 except discord.HTTPException as e:  # e.g. the bot is not in that server
                     log.warning("Could not sync commands to server %s: %s", guild_id, e)
                     self.startup_problems.append(f"Couldn't register commands on server `{guild_id}` "
-                                                 f"(listed in commands.toml): {e}")
+                                                 f"(listed in servers.toml): {e}")
         else:
             log.warning("SYNC_COMMANDS is off: Discord keeps whatever commands were registered before")
 
