@@ -5,6 +5,8 @@ live in memory (lost on restart). Running without a database, or losing it while
 
 ## Setup
 
+`scripts/install.sh` does all of this for you (see the README). To do only the database part:
+
 1. Fill in the `DB_*` lines in `.env`:
    ```ini
    DB_HOST=127.0.0.1
