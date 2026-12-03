@@ -5,7 +5,7 @@ import logging
 
 import discord
 
-from config import DELETE_TIME, EVENT_CREATOR_ROLE, RAID_PARTICIPANT_ROLE
+from config import DELETE_TIME, RAID_PARTICIPANT_ROLE
 from models import ROLE_NAMES
 
 log = logging.getLogger(__name__)
@@ -62,17 +62,4 @@ async def ensure_raid_role(guild: discord.Guild) -> discord.Role:
             name=RAID_PARTICIPANT_ROLE, mentionable=True,
             reason="Belan Shi Bot: role given to raid sign-ups and pinged when the raid starts",
         )
-    return role
-
-
-async def ensure_event_role(guild: discord.Guild) -> discord.Role:
-    """Return the Eventer role (members with it can create events), creating it if it is missing.
-
-    Raises discord.HTTPException if creating it fails.
-    """
-    role = discord.utils.get(guild.roles, name=EVENT_CREATOR_ROLE)
-    if role is None:
-        log.info("Creating missing role %s on server %s", EVENT_CREATOR_ROLE, guild.name)
-        role = await guild.create_role(name=EVENT_CREATOR_ROLE,
-                                       reason="Belan Shi Bot: members with this role can create events (/event)")
     return role

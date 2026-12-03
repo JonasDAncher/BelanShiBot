@@ -12,7 +12,7 @@ from events.entities import UTC
 from events.permissions import event_creator_only
 from events.repository import EventRepository
 from events.service import EventService
-from utils import display_name, ensure_event_role, send_temp
+from utils import display_name, send_temp
 from views.event import EventOptionsButton, EventSignupButton
 from views.event_builder import EventBuilderState, EventBuilderView
 
@@ -58,12 +58,6 @@ class Events(commands.GroupCog, group_name="event", group_description="One-off e
     async def _before_event_loop(self) -> None:
         await self.bot.wait_until_ready()
         guild_ids = {g.id for g in self.bot.guilds if config.events_enabled_in(g.id)}
-        for guild in self.bot.guilds:  # Every server with /event gets the Eventer role
-            if guild.id in guild_ids:
-                try:
-                    await ensure_event_role(guild)
-                except discord.HTTPException:
-                    log.warning("Could not create the %s role in %s", config.EVENT_CREATOR_ROLE, guild.name)
         try:
             await self.service.redraw_all(guild_ids)
         except Exception:
@@ -87,31 +81,25 @@ class Events(commands.GroupCog, group_name="event", group_description="One-off e
             view=EventBuilderView(interaction.user.id, state, self.service.publish), ephemeral=True)
 
     # ---------- /event config ----------
-    @app_commands.command(name="config", description="Choose which roles can create events (admins only)")
+    @app_commands.command(name="config", description="Choose the role that can create events (admins only)")
     @app_commands.default_permissions(administrator=True)
     @app_commands.checks.has_permissions(administrator=True)
-    @app_commands.describe(add_role="Let members with this role create events",
-                           remove_role="Stop members with this role from creating events")
-    async def config_cmd(self, interaction: discord.Interaction, add_role: Optional[discord.Role] = None,
-                         remove_role: Optional[discord.Role] = None) -> None:
+    @app_commands.describe(role="Members with this role can create events (admins always can)",
+                           clear="Remove the event role again, so only admins can create events")
+    async def config_cmd(self, interaction: discord.Interaction, role: Optional[discord.Role] = None,
+                         clear: bool = False) -> None:
         guild = interaction.guild
-        if add_role is not None:
-            await self.repo.add_event_role(guild.id, add_role.id)
-            log.info("Event role %s added in %s by %s", add_role, guild, interaction.user)
-        if remove_role is not None:
-            await self.repo.remove_event_role(guild.id, remove_role.id)
-            log.info("Event role %s removed in %s by %s", remove_role, guild, interaction.user)
-        try:
-            eventer = await ensure_event_role(guild)
-            always = f"<@&{eventer.id}>"
-        except discord.HTTPException:
-            always = f"`{config.EVENT_CREATOR_ROLE}` (I couldn't create it: I need **Manage Roles**)"
-        extra = [f"<@&{rid}>" for rid in await self.repo.event_roles(guild.id)]
+        if clear:
+            await self.repo.set_creator_role(guild.id, None)
+            log.info("Event role cleared in %s by %s", guild, interaction.user)
+        elif role is not None:
+            await self.repo.set_creator_role(guild.id, role.id)
+            log.info("Event role set to %s in %s by %s", role, guild, interaction.user)
+        role_id = await self.repo.creator_role(guild.id)
+        who = f"<@&{role_id}> and admins" if role_id else "only admins (no event role set)"
         await interaction.response.send_message(
-            "**Who can create events**\n"
-            f"Always: {always} and admins\n"
-            f"Also: {', '.join(extra) if extra else '*no other roles*'}\n"
-            "-# Add or remove roles with the `add_role` / `remove_role` options.",
+            f"**Who can create events:** {who}\n"
+            "-# Set the role with `/event config role:`, or remove it with `/event config clear:True`.",
             ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
         )
 

@@ -1,10 +1,8 @@
-"""Who may create events (Eventer, roles from /event config, admins) and manage one (its creator, admins)."""
+"""Who may create events (the role set with /event config, and admins) and manage one (its creator, admins)."""
 from __future__ import annotations
 
 import discord
 from discord import app_commands
-
-import config
 
 
 def is_admin(member: discord.Member) -> bool:
@@ -14,8 +12,8 @@ def is_admin(member: discord.Member) -> bool:
 async def can_create_events(repo, member: discord.Member) -> bool:
     if is_admin(member):
         return True
-    allowed = set(await repo.event_roles(member.guild.id))
-    return any(role.name == config.EVENT_CREATOR_ROLE or role.id in allowed for role in member.roles)
+    role_id = await repo.creator_role(member.guild.id)
+    return role_id is not None and any(role.id == role_id for role in member.roles)
 
 
 def can_manage(member: discord.Member, event) -> bool:
@@ -24,8 +22,8 @@ def can_manage(member: discord.Member, event) -> bool:
 
 class NotEventCreator(app_commands.CheckFailure):
     def __init__(self) -> None:
-        super().__init__(f"Only members with the **{config.EVENT_CREATOR_ROLE}** role (or another event role) "
-                         "and admins can create events.")
+        super().__init__("Only admins and members with the event role can create events. "
+                         "Admins choose that role with `/event config`.")
 
 
 def event_creator_only():

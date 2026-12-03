@@ -1,4 +1,4 @@
-"""/event: who can create events, the builder, sign-ups, the organiser menu, start ping, end, cancel, delete."""
+"""/event: who can create events (/event config), the builder, sign-ups, the organiser menu, start ping, end, cancel, delete."""
 import asyncio
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -116,7 +116,7 @@ async def allowed(cog, member):
 
 async def main():
     db = Database(); await db.connect(); await db.init_schema()
-    for t in ("event_signups", "events", "event_roles", "guild_settings"): await db.execute(f"DELETE FROM {t}")
+    for t in ("event_signups", "events", "event_settings", "guild_settings"): await db.execute(f"DELETE FROM {t}")
     channel = FakeChannel()
     roles = []
     async def create_role(name, **kw):
@@ -135,24 +135,28 @@ async def main():
     config.events_enabled_in = lambda gid: True
     mk = lambda uid, **kw: guild.members.setdefault(uid, FakeMember(uid, guild, **kw))
 
-    # ---- Eventer role is created at startup
-    await Events._before_event_loop.__wrapped__(cog) if hasattr(Events._before_event_loop, "__wrapped__") else await Events.event_loop._before_loop(cog)
-    eventer = next((r for r in roles if r.name == "Eventer"), None)
-    check("startup: Eventer role created", eventer is not None)
-
-    # ---- Who can create events
-    plain, host, admin, guildie = mk(10), mk(11, roles=[eventer]), mk(12, admin=True), mk(13, roles=[FakeRole(name="Officer", id=555)])
-    check("plain member can't create events", not await allowed(cog, plain))
-    check("Eventer can", await allowed(cog, host))
-    check("admin can", await allowed(cog, admin))
-    check("other role can't before /event config", not await allowed(cog, guildie))
+    # ---- Who can create events: admins, plus the one role set with /event config
+    event_role, other_role = FakeRole(name="Raid leader", id=555), FakeRole(name="Officer", id=556)
+    plain, host, admin, officer = mk(10), mk(11, roles=[event_role]), mk(12, admin=True), mk(13, roles=[other_role])
+    check("no role set: only admins can create events",
+          not await allowed(cog, plain) and not await allowed(cog, host) and await allowed(cog, admin))
     ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci, add_role=SimpleNamespace(id=555, name="Officer"))
-    check("/event config add_role: that role can now create events", await allowed(cog, guildie))
-    check("/event config lists Eventer and the added role", "<@&555>" in ci.shown[0] and f"<@&{eventer.id}>" in ci.shown[0], ci.shown[0])
+    await Events.config_cmd.callback(cog, ci)
+    check("/event config without options shows: only admins", "only admins" in ci.shown[0], ci.shown[0])
     ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci, remove_role=SimpleNamespace(id=555, name="Officer"))
-    check("/event config remove_role: and can't any more", not await allowed(cog, guildie) and "no other roles" in ci.shown[0])
+    await Events.config_cmd.callback(cog, ci, role=event_role)
+    check("/event config role: that role can create events", await allowed(cog, host) and not await allowed(cog, officer)
+          and "<@&555> and admins" in ci.shown[0], ci.shown[0])
+    ci = Interaction(client, admin); ci.guild = guild
+    await Events.config_cmd.callback(cog, ci, role=other_role)
+    check("/event config role again: replaces the role", await allowed(cog, officer) and not await allowed(cog, host))
+    ci = Interaction(client, admin); ci.guild = guild
+    await Events.config_cmd.callback(cog, ci, clear=True)
+    check("/event config clear: only admins again", not await allowed(cog, officer) and await allowed(cog, admin)
+          and "only admins" in ci.shown[0])
+    check("no role is created on the server", roles == [])
+    ci = Interaction(client, admin); ci.guild = guild
+    await Events.config_cmd.callback(cog, ci, role=event_role)  # The host below uses this role
 
     # ---- Builder
     class Chan(discord.TextChannel):

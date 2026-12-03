@@ -28,15 +28,15 @@ class EventRepository:
         row = await self.db.fetchone("SELECT timezone FROM guild_settings WHERE guild_id = %s", (guild_id,))
         return row["timezone"] if row else config.DEFAULT_TIMEZONE
 
-    async def event_roles(self, guild_id: int) -> list[int]:
-        rows = await self.db.fetchall("SELECT role_id FROM event_roles WHERE guild_id = %s ORDER BY role_id", (guild_id,))
-        return [r["role_id"] for r in rows]
+    async def creator_role(self, guild_id: int) -> int | None:
+        """The role set with /event config (None = only admins can create events)."""
+        row = await self.db.fetchone("SELECT creator_role_id FROM event_settings WHERE guild_id = %s", (guild_id,))
+        return row["creator_role_id"] if row else None
 
-    async def add_event_role(self, guild_id: int, role_id: int) -> None:
-        await self.db.execute("INSERT IGNORE INTO event_roles (guild_id, role_id) VALUES (%s, %s)", (guild_id, role_id))
-
-    async def remove_event_role(self, guild_id: int, role_id: int) -> None:
-        await self.db.execute("DELETE FROM event_roles WHERE guild_id = %s AND role_id = %s", (guild_id, role_id))
+    async def set_creator_role(self, guild_id: int, role_id: int | None) -> None:
+        await self.db.execute(
+            "INSERT INTO event_settings (guild_id, creator_role_id) VALUES (%s, %s) "
+            "ON DUPLICATE KEY UPDATE creator_role_id = VALUES(creator_role_id)", (guild_id, role_id))
 
     # ---------- Events ----------
     async def create(self, *, guild_id: int, channel_id: int, timezone: str, draft: EventDraft,

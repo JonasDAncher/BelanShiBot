@@ -134,10 +134,10 @@ SCHEMA: tuple[str, ...] = (
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     """
-    CREATE TABLE IF NOT EXISTS event_roles (
-        guild_id BIGINT UNSIGNED NOT NULL,
-        role_id  BIGINT UNSIGNED NOT NULL COMMENT 'Extra role allowed to create events (besides Eventer and admins)',
-        PRIMARY KEY (guild_id, role_id)
+    CREATE TABLE IF NOT EXISTS event_settings (
+        guild_id        BIGINT UNSIGNED NOT NULL,
+        creator_role_id BIGINT UNSIGNED NULL COMMENT 'Role that can create events (admins always can)',
+        PRIMARY KEY (guild_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     """

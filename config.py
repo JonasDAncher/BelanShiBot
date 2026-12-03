@@ -57,11 +57,10 @@ def raids_enabled_in(guild_id: int) -> bool:
     return DB_ENABLED and SERVER_SETTINGS.scope_for("raid").includes(guild_id)
 
 # ---------- Events ----------
-EVENT_CREATOR_ROLE: Final[str] = "Eventer"  # Members with this role (or one set with /event config) can create events
 EVENT_CHECK_INTERVAL: Final[int] = 30      # Seconds between checks for starting/finished events
 EVENT_START_GRACE: Final[int] = 15 * 60    # Skip the start ping if the bot only notices this many seconds late
 
 
 def events_enabled_in(guild_id: int) -> bool:
-    """Whether /event (and the Eventer role) is enabled on this server."""
+    """Whether /event is enabled on this server."""
     return DB_ENABLED and SERVER_SETTINGS.scope_for("event").includes(guild_id)

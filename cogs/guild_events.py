@@ -7,7 +7,7 @@ from discord.ext import commands
 import config
 from content import WELCOME_MESSAGE
 from models import ROLE_NAMES
-from utils import ensure_event_role, ensure_raid_role, ensure_roles
+from utils import ensure_raid_role, ensure_roles
 
 log = logging.getLogger(__name__)
 
@@ -28,11 +28,6 @@ class GuildEvents(commands.Cog):
                 await ensure_raid_role(guild)
             except discord.HTTPException:
                 log.exception("Could not create the %s role in %s", config.RAID_PARTICIPANT_ROLE, guild.name)
-        if config.events_enabled_in(guild.id):
-            try:
-                await ensure_event_role(guild)
-            except discord.HTTPException:
-                log.exception("Could not create the %s role in %s", config.EVENT_CREATOR_ROLE, guild.name)
 
         channel = guild.system_channel
         if channel is None or not channel.permissions_for(guild.me).send_messages:
