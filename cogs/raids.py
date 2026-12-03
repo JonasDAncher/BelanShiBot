@@ -15,7 +15,7 @@ from raids.repository import RaidRepository
 from raids.schedule import UTC, format_days, format_duration, format_start, occurrence_at
 from raids.service import RaidService
 from utils import send_temp
-from views.raid import ConfirmView, RaidForm, RaidFormModal
+from views.raid import ConfirmView
 from views.raid_builder import RaidBuilderState, RaidBuilderView, builder_content, builder_embed
 
 log = logging.getLogger(__name__)
@@ -132,9 +132,9 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
     @app_commands.command(name="create", description="Create a recurring raid sign-up (officers & admins)")
     @raid_manager_only()
     @app_commands.describe(
-        min_item_level="Minimum item level (0 = no minimum). Leave all options empty for the step-by-step builder",
-        enchants="Are enchants required?",
-        consumables="Are consumables required?",
+        min_item_level="Minimum item level (0 = no minimum). You can also set it in the builder",
+        enchants="Are enchants required? You can also set it in the builder",
+        consumables="Are consumables required? You can also set it in the builder",
         channel="Where to post the sign-up (default: this channel)",
     )
     async def create(self, interaction: discord.Interaction, min_item_level: Optional[MinIlvl] = None,
@@ -149,14 +149,12 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
             await send_temp(interaction, f"I need **View Channel**, **Send Messages** and **Embed Links** in {target.mention}.")
             return
 
-        if min_item_level is None and enchants is None and consumables is None and channel is None:
-            await self._open_builder(interaction, target)
-            return
-
-        async def handler(inter: discord.Interaction, form: RaidForm) -> None:
-            await self._create(inter, form, target, min_item_level or None, bool(enchants), bool(consumables))
-
-        await interaction.response.send_modal(RaidFormModal(title="Create a raid", handler=handler))
+        settings = await self.repo.get_settings(interaction.guild_id)
+        # The options only pre-fill the builder; everything is filled in and checked there
+        state = RaidBuilderState(timezone=settings.timezone, channel_id=target.id,
+                                 min_item_level=min_item_level or None, enchants_required=bool(enchants),
+                                 consumables_required=bool(consumables))
+        await self._open_builder(interaction, state)
 
     async def _create_and_post(self, interaction: discord.Interaction, channel_id: int, timezone: str,
                                draft: RaidDraft, start: datetime, end: datetime) -> discord.Message | None:
@@ -175,9 +173,7 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
         log.info("Raid #%s created in guild %s by %s", event_id, interaction.guild_id, interaction.user)
         return message
 
-    async def _open_builder(self, interaction: discord.Interaction, channel: discord.TextChannel) -> None:
-        settings = await self.repo.get_settings(interaction.guild_id)
-        state = RaidBuilderState(timezone=settings.timezone, channel_id=channel.id)
+    async def _open_builder(self, interaction: discord.Interaction, state: RaidBuilderState) -> None:
         await interaction.response.send_message(
             builder_content(state), embed=builder_embed(state),
             view=RaidBuilderView(interaction.user.id, state, self._publish_from_builder), ephemeral=True,
@@ -193,24 +189,6 @@ class Raids(commands.GroupCog, group_name="raid", group_description="Recurring r
         if message is None:
             return False, "I couldn't post in that channel. Check my permissions there"
         return True, f"✅ Published: {message.jump_url}"
-
-    async def _create(self, interaction: discord.Interaction, form: RaidForm, channel: discord.TextChannel,
-                      min_item_level: int | None, enchants: bool, consumables: bool) -> None:
-        await interaction.response.defer(ephemeral=True)
-        settings = await self.repo.get_settings(interaction.guild_id)
-        start, end = occurrence_at(form.start_minute, form.duration_minutes, form.weekdays,
-                                   settings.timezone, datetime.now(UTC))
-        draft = RaidDraft(form.title, form.description, min_item_level, enchants, consumables,
-                          form.start_minute, form.duration_minutes, form.weekdays)
-        message = await self._create_and_post(interaction, channel.id, settings.timezone, draft, start, end)
-        if message is None:
-            await interaction.followup.send("I couldn't post in that channel, so nothing was created.", ephemeral=True)
-            return
-        await interaction.followup.send(
-            f"✅ Raid created: {message.jump_url}\n"
-            f"-# Start time was read as `{settings.timezone}` time. Change it with `/raid setup`.",
-            ephemeral=True,
-        )
 
     # ---------- /raid edit ----------
     @app_commands.command(name="edit", description="Edit any field of a raid (officers & admins)")
