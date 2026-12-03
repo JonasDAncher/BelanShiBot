@@ -37,19 +37,19 @@ The first three are the role buttons, which users can clicked to sign up for tha
 ![Cicked Tank role](/readme_pictures/press_tank.jpg)\
 ![Button response](/readme_pictures/button_response.jpg)
 
-If a user clicks any button they already have signed up for, they are removed from the role, and receive an empheral confirmation message. If a user that is signed as any role, clicks any *other* role button, they will be swapped to that role, and, again, receive an ephemeral confirmation message.
+If a user clicks any button they already have signed up for, they are removed from the role, and receive an empheral confirmation message. If a user that is signed as any role, clicks any *other* role button, they will be swapped to that role, and—again—receive an ephemeral confirmation message.
 
-You cannot sign up as filled roles.
+You cannot sign up to filled roles.
 
-If they key as created with a role completely filled, the associated button will be greyed out, and cannot be clicked. (Note the DPS button)\
+If a key as created with a role completely filled, the associated button will be greyed out, and cannot be clicked. (Note the DPS button)\
 ![Reserved roles](/readme_pictures/reserved_roles.jpg)
 
 ### Flex
-`FLEX` switches Flex mode on or off for the person pressing it (a private message confirms it, with a `Disable flex` button). While it's on, the role buttons add or remove roles you can play. Holding two or more roles shows you as ♾️ *(Flex)* in each of them.
+`FLEX` switches Flex mode on or off for the person pressing it (a private message confirms it, with a `Disable flex` button). While it's on, the role buttons add or remove roles you can play. Holding two or more roles shows you as "♾️ *Username **(Flex)***" in each of them.
 
 - Anyone signing up normally can take a Flex spot, as long as the Flex player keeps another role. Someone holding one role is never bumped, so a Flex sign-up always keeps a spot. In DPS, the Flex player who joined last loses their spot first.
 - A Flex player can't take a spot from anyone.
-- With Flex mode off, pressing a role button signs you up for just that role and drops your other roles.
+- While signed to multible roles as Flex, pressing any role button—with Flex mode off—signs you up for just that role and drops your other roles.
 - The group only counts as full when every spot is taken by a different person.
 
 ### Cancel & Lock run/Un-lock run
