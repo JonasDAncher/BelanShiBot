@@ -4,8 +4,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import sys
+import time
 from pathlib import Path
-from logging.handlers import RotatingFileHandler
+from logging.handlers import TimedRotatingFileHandler
 
 import discord
 from discord import app_commands
@@ -140,12 +141,41 @@ def _names(commands: list[app_commands.AppCommand]) -> str:
     return ", ".join(f"/{c.name}" for c in commands) or "(none)"
 
 
+LOG_MAX_BYTES = 20_000_000  # Safety cap per file, in case something logs in a loop
+
+
+class WeeklyLogHandler(TimedRotatingFileHandler):
+    """bot.log starts fresh every Monday at midnight; only last week's file is kept (at most two weeks of logs).
+
+    A file that reaches LOG_MAX_BYTES is rotated early, so the logs never take more than about twice that.
+    """
+
+    def __init__(self, path: Path) -> None:
+        # "W6" = at the end of Sunday, i.e. Monday 00:00 ("W0" would be the end of Monday)
+        super().__init__(path, when="W6", backupCount=1, encoding="utf-8")
+
+    def shouldRollover(self, record: logging.LogRecord) -> bool:
+        if super().shouldRollover(record):
+            return True
+        return self.stream is not None and self.stream.tell() >= LOG_MAX_BYTES
+
+    def doRollover(self) -> None:
+        # Old files are named after their week, so a second rotation in the same week (the size cap) would find the
+        # name taken, and Python then skips rotating. Replace the older file instead: only the latest one is kept.
+        period_start = time.localtime(self.rolloverAt - self.interval)
+        taken = Path(self.rotation_filename(f"{self.baseFilename}.{time.strftime(self.suffix, period_start)}"))
+        taken.unlink(missing_ok=True)
+        super().doRollover()
+
+
 def setup_logging() -> None:
     formatter = logging.Formatter(
         "{asctime} - {levelname} - {name} - {message}", style="{", datefmt="%Y-%m-%d %H:%M:%S"
     )
     log_file = Path(__file__).with_name("bot.log")  # Next to bot.py, whichever folder the bot is started from
-    file_handler = RotatingFileHandler(log_file, maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    for old in log_file.parent.glob("bot.log.[0-9]"):  # Left over from the old size-based rotation
+        old.unlink(missing_ok=True)
+    file_handler = WeeklyLogHandler(log_file)
     console_handler = logging.StreamHandler()
     root = logging.getLogger()
     root.setLevel(logging.INFO)
