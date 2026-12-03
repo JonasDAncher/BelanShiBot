@@ -20,7 +20,7 @@ key   = "global"
 roles = "global"
 raid  = "global"   # Also needs the database (DB_* in .env)
 event = "global"   # Also needs the database
-quiz  = ["test", "belan"]   # Questions are about our guild, so only our own servers
+quiz  = ["test"]   # Hidden for now (test server only); questions are about our guild
 
 
 # /key only works in this channel on these servers; elsewhere it replies with `message`.

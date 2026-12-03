@@ -86,7 +86,7 @@ async def bot_startup():
         check("startup: key, roles, raid and event are global", {"key", "roles", "raid", "event"} <= globals_, str(globals_))
         check("startup: /quiz registered (guild or global)", "quiz" in globals_ | guild_, f"global={globals_} guild={guild_}")
         belan_ = {c.name for c in b.tree.get_commands(guild=__import__("discord").Object(id=config.SERVER_SETTINGS.servers["belan"]))}
-        check("startup: /quiz on the test server and Belan Shi only", "quiz" in guild_ and "quiz" in belan_ and "quiz" not in globals_,
+        check("startup: /quiz on the test server only (hidden elsewhere)", "quiz" in guild_ and "quiz" not in belan_ and "quiz" not in globals_,
               f"global={globals_} test={guild_} belan={belan_}")
         raid = b.tree.get_command("raid")
         subs = {c.name for c in raid.commands} if raid else set()
