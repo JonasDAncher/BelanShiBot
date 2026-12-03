@@ -162,6 +162,9 @@ async def main():
     j = await fill(view, officer, "Item level", "abc")
     check("ilvl: bad value refused", "Item level must be" in j.shown[0])
     j = await fill(view, officer, "Item level", "650")
+    ib = btn(view, "Item level")
+    check("ilvl: button turns blue and shows the value", ib.label == "Item level: 650+" and ib.style is discord.ButtonStyle.primary,
+          f"{ib.label} {ib.style}")
     i = Interaction(None, officer); await btn(view, "Enchants").callback(i)
     check("enchants: toggled on", view.state.enchants_required and btn(view, "Enchants").label == "Enchants: required")
     i = Interaction(None, officer); await btn(view, "Enchants").callback(i); await btn(view, "Enchants").callback(Interaction(None, officer))

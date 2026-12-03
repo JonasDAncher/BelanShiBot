@@ -221,7 +221,8 @@ class RaidBuilderView(ui.LayoutView):
             self._button("Duration", "⏱️", self._duration),
         ))
         self.add_item(ui.ActionRow(
-            self._button("Item level", "📈", self._ilvl),
+            self._button(f"Item level: {s.min_item_level}+" if s.min_item_level else "Item level", "📈", self._ilvl,
+                         style=done if s.min_item_level else todo),
             self._button(f"Enchants: {'required' if s.enchants_required else 'not required'}", None,
                          self._enchants, style=on if s.enchants_required else off),
             self._button(f"Consumables: {'required' if s.consumables_required else 'not required'}", None,
