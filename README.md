@@ -8,7 +8,7 @@ Feel free to knick it, or even make pull requests.
 
 # How to use.
 
-The bot has two commands; [/key](#key) and [/roles](#roles).
+The bot has 4 commands; [/key](#key), [/raid](#raid), [/roles](#roles), and [/event](#event).
 
 ## Key
 The /key command is the main command. It is what users can start a group with. All 6 fields are optional.\
@@ -35,28 +35,30 @@ The resulting message has 6 buttons: `TANK`, `HEALER`, `DPS` and `FLEX` on the f
 ### Role Buttons
 The first three are the role buttons, which users can clicked to sign up for that role. When clicked, the run message is updated to reflect the choice, and the user receives an ephemeral confirmation message.\
 ![Cicked Tank role](/readme_pictures/press_tank.jpg)\
-![Button response](/readme_pictures/button_response.jpg)
 
-If a user clicks any button they already have signed up for, they are removed from the role, and receive an empheral confirmation message. If a user that is signed as any role, clicks any *other* role button, they will be swapped to that role, and, again, receive an ephemeral confirmation message.
+If a user clicks any button they already have signed up for, they are removed from the role, and receive an empheral confirmation message. If a user that is signed as any role, clicks any *other* role button, they will be swapped to that role, and—again—receive an ephemeral confirmation message.
 
-You cannot sign up as filled roles.
+You cannot sign up to filled roles.
 
-If they key as created with a role completely filled, the associated button will be greyed out, and cannot be clicked. (Note the DPS button)\
+If a key as created with a role completely filled, the associated button will be greyed out, and cannot be clicked. (Note the DPS button)\
 ![Reserved roles](/readme_pictures/reserved_roles.jpg)
 
 ### Flex
-`FLEX` switches Flex mode on or off for the person pressing it (a private message confirms it, with a `Disable flex` button). While it's on, the role buttons add or remove roles you can play. Holding two or more roles shows you as ♾️ *(Flex)* in each of them.
+`FLEX` switches Flex mode on or off for the person pressing it (a private message confirms it, with a `Disable flex` button). While it's on, the role buttons add or remove roles you can play. Holding two or more roles shows you as "♾️ *Username **(Flex)***" in each of them.
+
+![Flex enabled](/readme_pictures/flex_enabled.jpg)
 
 - Anyone signing up normally can take a Flex spot, as long as the Flex player keeps another role. Someone holding one role is never bumped, so a Flex sign-up always keeps a spot. In DPS, the Flex player who joined last loses their spot first.
 - A Flex player can't take a spot from anyone.
-- With Flex mode off, pressing a role button signs you up for just that role and drops your other roles.
+- While signed to multible roles as Flex, pressing any role button—with Flex mode off—signs you up for just that role and drops your other roles.
 - The group only counts as full when every spot is taken by a different person.
+
+![Flex role](/readme_pictures/flex_role.jpg)
 
 ### Cancel & Lock run/Un-lock run
 The following 2 buttons will cancel a run, and lock a run respectively. 
 
-The `CANCEL` button will delete the run message completely.\
-![Cancelled run](/readme_pictures/run_cancelled.jpg)
+The `CANCEL` button will delete the run message completely.
 
 The `LOCK RUN` button will "lock" the run, disabling the role buttons, and send a message pinging all signed up users.\
 ![Locked run](/readme_pictures/run_locked.jpg)
@@ -64,6 +66,80 @@ The `LOCK RUN` button will "lock" the run, disabling the role buttons, and send 
 Once a run has been locked, the `LOCK RUN` button will change into `UN-LOCK`. This button allows the run starter to un-lock the run, allowing users to interact with the role buttons again. 
 
 Groups are saved in the database, so they keep working after a bot restart. After 12 hours, a group's buttons are removed silently.
+## Raid
+The `/raid` command suite is intended to cover all needs for a repeating, scheduled raid even in the Discord server.
+
+![Raid normal](/readme_pictures/raid_normal.jpg)
+
+Similarly to a key run, there will be role buttons attached to the post. Clicking any will sign the user up to that role. Click it again, removes the user. Clicking a different role, will swap to that role. There is currently no option to sign up to raids as Flex.
+
+### Raid Create
+Calling `/raid create` will create an ephemeral message, that can be used to setup a raid. It has a number of buttons, that is used to fill in a section of the raid event post.
+
+* The **Title** button will open a modal, where a title can be written.
+
+![Raid title](/readme_pictures/raid_title.jpg)
+* The **Description** button will open a modal where a description can be set.
+
+![Raid description](/readme_pictures/raid_description.jpg)
+* The **Date & Time** button will open a modal where the date and time can be set. They will appear to any user as the respective time in the user's timezone.
+
+![Raid time and date](/readme_pictures/raid_time_and_date.jpg)
+* The **Repeat** button will open a modal where the raid days can be set.
+
+![Raid repeat](/readme_pictures/raid_repeat.jpg)
+* The **Duration** button will open a modal where a raid duration can be set.
+
+![Raid duration](/readme_pictures/raid_duration.jpg)
+* The **Item Level** button will open a modal where a minimum item level can be set.
+
+![Raid item level](/readme_pictures/raid_item_level.jpg)
+* The **Enchants** button will toggle enchants to be required.
+* The **Consumables** button will toggle consumables to be required.
+
+![Raid toggles](/readme_pictures/raid_toggles.jpg)
+
+* Finally, the **Publish** & **Discard** button will toggle consumables to be required. A raid that doesn't meet the minimum field requirement cannot be published.
+
+![Raid finish](/readme_pictures/raid_publish_discard.jpg)
+
+![Raid create](/readme_pictures/raid_create.jpg)
+
+Once a raid has been published, a publically visible post is posted in the channel the command was used in. Members can then use the role buttons to sign up. Anyone who can see the message, can sign up, so be mindful where is't posted, if only a limited amount of people are invited.
+
+![Raid published](/readme_pictures/raid_published.jpg)
+
+If you are allowed to post raids, you can use the **Options** button. Doing so will give you 4 options.
+
+* The **Edit raid** button will show an ephemeral message, with buttons to edit all the fields of the post.
+* The **Skip this one** button will cancel the current raid, and begin the sign up post for the next scheduled instance of the respective raid.
+* The **Cancel raid** button will permanently cancel this and all scheduled instances of this raid, pinging all sign ups letting them know it was cancelled.
+* The **Delete raid** button will permanently delete this and all scheduled instances of this raid, pinging **no one**. A silent delete.
+
+![Raid options](/readme_pictures/raid_options.jpg)
+
+A raid in progress is shown with a green edge, and green icon at the title. Members can still sign up to a *in progress raid*.
+
+![Raid in progress](/readme_pictures/raid_in_progress.jpg)
+
+### Raid Setup
+Before any raid can be created, `/raid setup` should be called. It enables @Admins to set the default timezone for the server, and which role can create raids.\
+![Raid setup](/readme_pictures/raid_setup.jpg)
+
+### Raid List
+Calling `/raid list` will list all the raids currently set up on the respective server.\
+![Raid list](/readme_pictures/raid_list.jpg)
+
+### Raid Delete
+Calling `/raid delete` will delete a given raid currently set up on the respective server. This can only be called by admins and the role selected with `/raid setup`.\
+![Raid delete](/readme_pictures/raid_delete.jpg)
+
+### Raid Edit
+Calling `/raid edit` will enable editing any field of a given raid on the respective server. This can only be called by admins and the role selected with `/raid setup`.\
+![Raid list](/readme_pictures/raid_list.jpg)
+
+### Raid repost
+Calling `/raid repost` will repost a given raid on the respective server at the bottom of the chat history, incase it was pushed up be messages. This can only be called by admins and the role selected with `/raid setup`.
 
 ## Roles
 The /roles command allows any user to enable and disable /key role pings.\
@@ -72,11 +148,12 @@ The /roles command allows any user to enable and disable /key role pings.\
 The response message has three buttons, one for each role. Clicking any of them will either enable or disable role pings, depending on whether the user has them "turned" on or off already. An ephemeral confirmation message is sent to the user.\
 ![Disabled tank](/readme_pictures/disabled_tank.jpg)
 ## Event
-`/event create` (no options) opens a private draft where you fill in the title, description, date & time and duration, with a preview of the post. **Publish** posts it in the channel you used the command in. People sign up with `Attending` or `Tentative`; pressing your own choice again removes you. Times show in everyone's own time zone.
+`/event create` (no options) opens a private draft where you fill in the title, description, date & time and duration, with a preview of the post. **Publish** posts it in the channel you used the command in. People sign up with `Attending` or `Tentative`; pressing your own choice again removes you. Times show in everyone's own time zone. The setup is very similar to [raid create](#raid-create#raid-create), giving the same options except repeating the event.\
+![Event create](/readme_pictures/event_create.jpg)\
+![Event publish](/readme_pictures/event_published.jpg)
 
 When the event starts, everyone marked Attending is pinged; when it ends, the buttons are removed. The creator and admins can edit, cancel or delete it with `Options`.
 
 Admins can always create events. They choose one role whose members can create events too with `/event config role` (pick it from the list); `/event config clear` removes it again (then only admins can).
-
 ## Tests
 The `tests/` folder checks the bot's logic with faked Discord objects (nothing is sent to Discord). Create the separate test database once with `sudo scripts/setup-database.sh --test`, then run `venv/bin/python tests/run_all.py`. The tests only ever use a database whose name ends in `_test`.
