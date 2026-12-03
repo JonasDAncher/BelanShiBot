@@ -83,10 +83,12 @@ async def bot_startup():
               str(list(b.extensions)))
         globals_ = {c.name for c in b.tree.get_commands()}
         guild_ = {c.name for c in b.tree.get_commands(guild=__import__("discord").Object(id=config.SERVER_SETTINGS.servers["test"]))}
-        check("startup: global commands key/roles, raid not global", {"key", "roles"} <= globals_ and "raid" not in globals_ and "event" not in globals_, str(globals_))
+        check("startup: key, roles, raid and event are global", {"key", "roles", "raid", "event"} <= globals_, str(globals_))
         check("startup: /quiz registered (guild or global)", "quiz" in globals_ | guild_, f"global={globals_} guild={guild_}")
-        check("startup: /event on the test server only", "event" in guild_ and "event" not in globals_, f"guild={guild_}")
-        raid = b.tree.get_command("raid", guild=__import__("discord").Object(id=config.SERVER_SETTINGS.servers["test"]))
+        belan_ = {c.name for c in b.tree.get_commands(guild=__import__("discord").Object(id=config.SERVER_SETTINGS.servers["belan"]))}
+        check("startup: /quiz on the test server and Belan Shi only", "quiz" in guild_ and "quiz" in belan_ and "quiz" not in globals_,
+              f"global={globals_} test={guild_} belan={belan_}")
+        raid = b.tree.get_command("raid")
         subs = {c.name for c in raid.commands} if raid else set()
         check("startup: /raid subcommands", subs == {"setup", "create", "edit", "delete", "repost", "list"}, str(subs))
         # Serialising every command to the payload Discord would receive catches bad names/descriptions/options

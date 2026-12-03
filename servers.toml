@@ -18,9 +18,9 @@ belan = 368116240276914176
 [commands]
 key   = "global"
 roles = "global"
-quiz  = ["test"]
-raid  = ["test"]   # Also needs the database (DB_* in .env)
-event = ["test"]   # Also needs the database
+raid  = "global"   # Also needs the database (DB_* in .env)
+event = "global"   # Also needs the database
+quiz  = ["test", "belan"]   # Questions are about our guild, so only our own servers
 
 
 # /key only works in this channel on these servers; elsewhere it replies with `message`.

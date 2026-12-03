@@ -18,7 +18,7 @@ The script installs Python and MariaDB, the bot's packages, creates `.env` (it a
 
 # How to use.
 
-The bot has 4 commands; [/key](#key), [/raid](#raid), [/roles](#roles), and [/event](#event). There's also `/quiz`, which only works on our own server.
+The bot has 4 commands; [/key](#key), [/raid](#raid), [/roles](#roles), and [/event](#event). There's also `/quiz`, which is only on our own servers (its questions are about our guild).
 
 ## Key
 The /key command is the main command. It is what users can start a group with. All 6 fields are optional.\

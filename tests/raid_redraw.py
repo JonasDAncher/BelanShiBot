@@ -122,6 +122,8 @@ async def main():
     x, msg_x = await make(BELAN, "Raid on a server without /raid")
     d_, msg_d = await make(TEST, "Message deleted"); del channel.messages[msg_d.id]
     await RaidRoleButton(a, Role.TANK).callback(Interaction(client, FakeMember(10, guilds[TEST]), msg_a))
+    import config  # Simulate a server without /raid, whatever servers.toml says
+    config.raids_enabled_in = lambda gid: gid == TEST
     await Raids._before_rollover.__wrapped__(cog) if hasattr(Raids._before_rollover, "__wrapped__") else await Raids.rollover_loop._before_loop(cog)
 
     labels = lambda m: [c.item.label if hasattr(c, "item") else c.label for c in m.view.children] if m.view else None
