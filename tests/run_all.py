@@ -24,6 +24,7 @@ RUNS = [  # (label, file, arguments)
     ("raid_names", "raid_names.py", []),
     ("raid_end_roles", "raid_end_roles.py", []),
     ("raid_format_switch", "raid_format_switch.py", []),
+    ("events", "events.py", []),
     ("startup (database down)", "startup.py", ["nodb"]),
     ("startup", "startup.py", ["db"]),
 ]

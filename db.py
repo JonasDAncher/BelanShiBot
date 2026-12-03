@@ -102,6 +102,45 @@ SCHEMA: tuple[str, ...] = (
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
     """
+    CREATE TABLE IF NOT EXISTS events (
+        id            INT UNSIGNED     NOT NULL AUTO_INCREMENT,
+        guild_id      BIGINT UNSIGNED  NOT NULL,
+        channel_id    BIGINT UNSIGNED  NOT NULL,
+        message_id    BIGINT UNSIGNED  NULL,
+        title         VARCHAR(100)     NOT NULL,
+        description   TEXT             NOT NULL,
+        start_at      DATETIME         NOT NULL COMMENT 'UTC',
+        end_at        DATETIME         NOT NULL COMMENT 'UTC',
+        timezone      VARCHAR(64)      NOT NULL COMMENT 'Time zone the times were entered in',
+        status        ENUM('ACTIVE','ENDED','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+        started       TINYINT(1)       NOT NULL DEFAULT 0 COMMENT 'Start handled (in-progress look + ping)',
+        created_by    BIGINT UNSIGNED  NOT NULL,
+        creator_name  VARCHAR(64)      NOT NULL,
+        created_at    DATETIME         NOT NULL,
+        PRIMARY KEY (id),
+        KEY idx_status (status, start_at, end_at),
+        KEY idx_guild (guild_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS event_signups (
+        event_id     INT UNSIGNED    NOT NULL,
+        user_id      BIGINT UNSIGNED NOT NULL,
+        status       ENUM('ATTENDING','TENTATIVE') NOT NULL,
+        display_name VARCHAR(64)     NOT NULL,
+        signed_at    DATETIME(6)     NOT NULL,
+        PRIMARY KEY (event_id, user_id),
+        CONSTRAINT fk_event_signup FOREIGN KEY (event_id) REFERENCES events (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS event_roles (
+        guild_id BIGINT UNSIGNED NOT NULL,
+        role_id  BIGINT UNSIGNED NOT NULL COMMENT 'Extra role allowed to create events (besides Eventer and admins)',
+        PRIMARY KEY (guild_id, role_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+    """,
+    """
     CREATE TABLE IF NOT EXISTS raid_signups (
         event_id     INT UNSIGNED    NOT NULL,
         cycle        INT UNSIGNED    NOT NULL,

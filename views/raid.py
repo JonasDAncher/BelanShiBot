@@ -21,7 +21,7 @@ ROLE_EMOJI = {Role.TANK: "🛡️", Role.HEALER: "💚", Role.DPS: "⚔️"}
 
 
 # ---------- The sign-up message ----------
-def _column(signups: list[Signup], limit: int = 800) -> str:
+def column(signups: list, limit: int = 800) -> str:
     if not signups:
         return "—"
     lines: list[str] = []
@@ -47,7 +47,7 @@ def _requirements(event) -> str:
     )
 
 
-def _divider() -> ui.Separator:
+def divider() -> ui.Separator:
     return ui.Separator(visible=True, spacing=discord.SeparatorSpacing.small)
 
 
@@ -60,26 +60,26 @@ def raid_box(event, signups: list[Signup], *, title: str, body: str, footer: str
     by_role = {role: [s for s in signups if s.role is role] for role in Role}
     return ui.Container(
         ui.TextDisplay(f"# **{title}**"),
-        _divider(),
+        divider(),
         ui.TextDisplay(body),
         ui.Separator(visible=False, spacing=discord.SeparatorSpacing.small),
         ui.TextDisplay(_requirements(event)),
-        _divider(),
-        ui.TextDisplay(f"**🛡️ Tanks ({len(by_role[Role.TANK])})**\n{_column(by_role[Role.TANK])}"),
-        ui.TextDisplay(f"**💚 Healers ({len(by_role[Role.HEALER])})**\n{_column(by_role[Role.HEALER])}"),
-        ui.TextDisplay(f"**⚔️ DPS ({len(by_role[Role.DPS])})**\n{_column(by_role[Role.DPS])}"),
-        _divider(),
+        divider(),
+        ui.TextDisplay(f"**🛡️ Tanks ({len(by_role[Role.TANK])})**\n{column(by_role[Role.TANK])}"),
+        ui.TextDisplay(f"**💚 Healers ({len(by_role[Role.HEALER])})**\n{column(by_role[Role.HEALER])}"),
+        ui.TextDisplay(f"**⚔️ DPS ({len(by_role[Role.DPS])})**\n{column(by_role[Role.DPS])}"),
+        divider(),
         ui.TextDisplay(f"-# {footer}"),
         accent_colour=colour,
     )
 
 
-def schedule_text(start_at: datetime, end_at: datetime, duration_minutes: int) -> str:
-    """The date/duration lines (or the "in progress" line while it's running)."""
+def schedule_text(start_at: datetime, end_at: datetime, duration_minutes: int, noun: str = "Raid") -> str:
+    """The date/duration lines (or the "in progress" line while it's running). Also used by /event."""
     start, end = int(start_at.timestamp()), int(end_at.timestamp())
     # <t:..> timestamps are rendered in every viewer's own time zone by Discord
     if start_at <= datetime.now(timezone.utc) < end_at:
-        return f"🟢 **Raid in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
+        return f"🟢 **{noun} in progress**: started <t:{start}:t>, ends <t:{end}:t> · <t:{end}:R>"
     return (f"🗓️ <t:{start}:F> · <t:{start}:R>\n"
             f"⏱️ {format_duration(duration_minutes)}, ends <t:{end}:t>")
 

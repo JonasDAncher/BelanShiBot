@@ -11,7 +11,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import config  # noqa: E402  (reads .env)
 
-EXPECTED_TABLES = ("guild_settings", "raid_events", "raid_signups", "key_groups", "key_signups", "key_flex")
+EXPECTED_TABLES = ("guild_settings", "raid_events", "raid_signups", "key_groups", "key_signups", "key_flex",
+                   "events", "event_signups", "event_roles")
 
 
 async def main() -> int:

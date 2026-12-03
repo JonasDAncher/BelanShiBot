@@ -23,13 +23,14 @@ CORE_EXTENSIONS = (
     "cogs.roles",
     "cogs.quiz",
 )
-DATABASE_EXTENSIONS = ("cogs.raids",)  # Only loaded when MariaDB is configured and reachable
+DATABASE_EXTENSIONS = ("cogs.raids", "cogs.events")  # Only loaded when MariaDB is configured and reachable
 
 
 class BelanShiBot(commands.Bot):
     db = None     # db.Database, set when the database is configured and reachable
     raids = None  # raids.service.RaidService, set by cogs.raids
     keys = None   # keygroups.service.KeyService, set by cogs.keys
+    events = None  # events.service.EventService, set by cogs.events
 
     def __init__(self) -> None:
         # Slash commands + buttons only: no privileged intents needed.
@@ -60,7 +61,7 @@ class BelanShiBot(commands.Bot):
             log.info("Loaded extension %s", extension)
 
         # Where each command goes (servers.toml). /raid is expected to be missing without a database.
-        missing_ok = frozenset() if self.db is not None else frozenset({"raid"})
+        missing_ok = frozenset() if self.db is not None else frozenset({"raid", "event"})
         self.startup_problems += server_settings.apply(self.tree, config.SERVER_SETTINGS, missing_ok)
 
         if config.SYNC_COMMANDS:

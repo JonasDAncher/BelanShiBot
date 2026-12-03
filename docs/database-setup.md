@@ -30,7 +30,7 @@ The bot also creates and updates its tables at every start.
   the user for both with the same password.
 - **Database on another machine:** the script refuses. Create the user there with the privileges above, for the
   address the bot connects from.
-- **Tables:** `guild_settings`, `raid_events`, `raid_signups` (raids) and `key_groups`, `key_signups`, `key_flex`
-  (`/key`). Times are stored in UTC, so MariaDB's time zone doesn't matter.
+- **Tables:** `guild_settings`, `raid_events`, `raid_signups` (raids), `key_groups`, `key_signups`, `key_flex`
+  (`/key`) and `events`, `event_signups`, `event_roles` (`/event`). Times are stored in UTC, so MariaDB's time zone doesn't matter.
 - **Backup:** `mariadb-dump --single-transaction belan_shi`. Losing it means losing the raids, current sign-ups and
   open `/key` groups, nothing else.

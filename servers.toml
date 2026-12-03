@@ -20,6 +20,7 @@ key   = "global"
 roles = "global"
 quiz  = ["test"]
 raid  = ["test"]   # Also needs the database (DB_* in .env)
+event = ["test"]   # Also needs the database
 
 
 # /key only works in this channel on these servers; elsewhere it replies with `message`.
