@@ -1,10 +1,9 @@
-"""Raid sign-up message (newer message format), its persistent buttons, the officer options menu, the create/edit modal and a confirm dialog."""
+"""Raid sign-up message (newer message format), its persistent buttons, the officer options menu and a confirm dialog."""
 from __future__ import annotations
 
 import logging
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from datetime import datetime, timezone
 
 import discord
@@ -13,9 +12,7 @@ from discord import ui
 from models import Role
 from raids.entities import RaidEvent, Signup, ToggleStatus
 from raids.permissions import is_raid_manager
-from raids.schedule import (
-    ScheduleError, format_days, format_duration, format_start, parse_days, parse_duration, parse_time,
-)
+from raids.schedule import format_days, format_duration
 from utils import send_temp
 
 log = logging.getLogger(__name__)
@@ -313,73 +310,6 @@ class RaidOptionsView(ui.View):
     async def _do_delete(interaction: discord.Interaction, event: RaidEvent) -> str:
         await interaction.client.raids.delete_event(event)
         return f"🗑️ Raid #{event.id} deleted."
-
-
-# ---------- Create / edit modal ----------
-@dataclass
-class RaidForm:
-    title: str
-    description: str
-    start_minute: int
-    duration_minutes: int
-    weekdays: int
-
-
-class RaidFormModal(ui.Modal):
-    def __init__(self, *, title: str, handler: Callable[[discord.Interaction, RaidForm], Awaitable[None]],
-                 initial: RaidEvent | None = None) -> None:
-        super().__init__(title=title)
-        self.handler = handler
-        self.title_input = ui.TextInput(
-            label="Title", max_length=100, placeholder="Heroic Raid Night",
-            default=initial.title if initial else None,
-        )
-        self.description_input = ui.TextInput(
-            label="Description", style=discord.TextStyle.paragraph, required=False, max_length=1000,
-            placeholder="Anything raiders should know", default=(initial.description or None) if initial else None,
-        )
-        self.start_input = ui.TextInput(
-            label="Start time (24h)", max_length=8, placeholder="19:30",
-            default=format_start(initial.start_minute) if initial else None,
-        )
-        self.duration_input = ui.TextInput(
-            label="Duration", max_length=16, placeholder="2h30m  /  2.5h  /  150m",
-            default=format_duration(initial.duration_minutes) if initial else None,
-        )
-        self.days_input = ui.TextInput(
-            label="Repeats on", max_length=60, placeholder="Thu, Sun",
-            default=format_days(initial.weekdays) if initial else None,
-        )
-        for item in (self.title_input, self.description_input, self.start_input,
-                     self.duration_input, self.days_input):
-            self.add_item(item)
-
-    async def on_submit(self, interaction: discord.Interaction) -> None:
-        try:
-            title = self.title_input.value.strip()
-            if not title:
-                raise ScheduleError("The title can't be empty")
-            form = RaidForm(
-                title=title,
-                description=self.description_input.value.strip(),
-                start_minute=parse_time(self.start_input.value),
-                duration_minutes=parse_duration(self.duration_input.value),
-                weekdays=parse_days(self.days_input.value),
-            )
-        except ScheduleError as exc:
-            await interaction.response.send_message(
-                f"⚠️ {exc}\nNothing was saved - please run the command again.", ephemeral=True
-            )
-            return
-        await self.handler(interaction, form)
-
-    async def on_error(self, interaction: discord.Interaction, error: Exception) -> None:
-        log.error("Raid form failed", exc_info=error)
-        message = "Something went wrong saving that raid. Please try again."
-        if interaction.response.is_done():
-            await interaction.followup.send(message, ephemeral=True)
-        else:
-            await interaction.response.send_message(message, ephemeral=True)
 
 
 # ---------- Confirm dialog ----------

@@ -4,7 +4,12 @@
 # Safe to run any number of times; it only adds or fixes, never deletes data.
 #
 # Usage (from anywhere):  sudo /opt/bot/BelanShiBot/scripts/setup-database.sh
+#        For the tests:   sudo /opt/bot/BelanShiBot/scripts/setup-database.sh --test
+#                         (a separate belan_shi_test database and user; .env isn't needed or used)
 set -euo pipefail
+
+TEST_MODE=false
+[ "${1:-}" = "--test" ] && TEST_MODE=true
 
 cd "$(dirname "$(readlink -f "$0")")/.."
 
@@ -12,7 +17,7 @@ if [ "$(id -u)" -ne 0 ]; then
     echo "Run me with sudo: I log in to MariaDB as root to create the database and user." >&2
     exit 1
 fi
-if [ ! -f .env ]; then
+if [ "$TEST_MODE" = false ] && [ ! -f .env ]; then
     echo "No .env found in $(pwd). Copy .env.example to .env and fill it in first." >&2
     exit 1
 fi
@@ -21,10 +26,15 @@ fi
 env_value() {
     grep -E "^$1=" .env | tail -n 1 | cut -d= -f2- | sed -e 's/\r$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
 }
-DB_HOST="$(env_value DB_HOST)"
-DB_USER="$(env_value DB_USER)"
-DB_PASSWORD="$(env_value DB_PASSWORD)"
-DB_NAME="$(env_value DB_NAME)"
+if [ "$TEST_MODE" = true ]; then
+    # Must match tests/_testenv.py
+    DB_HOST=127.0.0.1 DB_USER=belan_shi_test DB_PASSWORD=belan_shi_test DB_NAME=belan_shi_test
+else
+    DB_HOST="$(env_value DB_HOST)"
+    DB_USER="$(env_value DB_USER)"
+    DB_PASSWORD="$(env_value DB_PASSWORD)"
+    DB_NAME="$(env_value DB_NAME)"
+fi
 
 for var in DB_HOST DB_USER DB_NAME; do
     if [ -z "${!var}" ]; then
@@ -73,4 +83,10 @@ echo "    done"
 echo "==> Tables (logging in as the bot, the same way the bot does at startup)"
 PYTHON="venv/bin/python"
 [ -x "$PYTHON" ] || PYTHON="python3"
-"$PYTHON" scripts/check_db.py
+if [ "$TEST_MODE" = true ]; then
+    DB_HOST="$DB_HOST" DB_PORT=3306 DB_USER="$DB_USER" DB_PASSWORD="$DB_PASSWORD" DB_NAME="$DB_NAME" \
+        "$PYTHON" scripts/check_db.py
+    echo "==> Run the tests with: $PYTHON tests/run_all.py"
+else
+    "$PYTHON" scripts/check_db.py
+fi

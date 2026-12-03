@@ -1,4 +1,4 @@
-"""Reads commands.toml: which slash commands are registered on which servers."""
+"""Reads servers.toml: which commands go on which servers, /key channels, and servers to skip in checks."""
 from __future__ import annotations
 
 import logging
@@ -15,12 +15,19 @@ from discord import app_commands
 
 log = logging.getLogger(__name__)
 
-CONFIG_PATH = Path(__file__).with_name("commands.toml")
+CONFIG_PATH = Path(__file__).with_name("servers.toml")
 DEFAULT_SERVER = "test"  # Where commands missing from the file go
 
 
-class CommandConfigError(ValueError):
+class SettingsError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class ChannelRule:
+    """Restricts /key to a single channel in a given server."""
+    channel_id: int
+    wrong_channel_message: str
 
 
 @dataclass(frozen=True)
@@ -37,9 +44,11 @@ class Scope:
 
 
 @dataclass(frozen=True)
-class CommandScopes:
+class ServerSettings:
     servers: dict[str, int]
     commands: dict[str, Scope]
+    key_channels: dict[int, ChannelRule]
+    skip_checks: frozenset[int]
 
     def scope_for(self, command: str) -> Scope:
         if command in self.commands:
@@ -54,56 +63,70 @@ class CommandScopes:
         return ids
 
 
-def load(path: Path = CONFIG_PATH) -> CommandScopes:
+def load(path: Path = CONFIG_PATH) -> ServerSettings:
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
-        raise CommandConfigError(f"{path.name} is missing") from None
+        raise SettingsError(f"{path.name} is missing") from None
     except tomllib.TOMLDecodeError as e:
-        raise CommandConfigError(f"{path.name} is not valid TOML: {e}") from None
+        raise SettingsError(f"{path.name} is not valid TOML: {e}") from None
 
     servers: dict[str, int] = {}
     for name, value in data.get("servers", {}).items():
         if not isinstance(value, int):
-            raise CommandConfigError(f"[servers] {name} must be a server ID (a number), got {value!r}")
+            raise SettingsError(f"[servers] {name} must be a server ID (a number), got {value!r}")
         servers[name] = value
     if DEFAULT_SERVER not in servers:
-        raise CommandConfigError(f"[servers] must define '{DEFAULT_SERVER}' (used for unlisted commands)")
+        raise SettingsError(f"[servers] must define '{DEFAULT_SERVER}' (used for unlisted commands)")
 
-    def resolve(command: str, entry) -> int:
+    def resolve(where: str, entry) -> int:
+        """A server name from [servers], or a raw server ID."""
         if isinstance(entry, int):
             return entry
         if isinstance(entry, str) and entry in servers:
             return servers[entry]
-        raise CommandConfigError(f"[commands] {command}: unknown server {entry!r} (add it under [servers])")
+        raise SettingsError(f"{where}: unknown server {entry!r} (add it under [servers])")
 
     commands: dict[str, Scope] = {}
     for command, value in data.get("commands", {}).items():
         if value == "global":
             commands[command] = Scope(None)
         elif isinstance(value, list):
-            commands[command] = Scope(frozenset(resolve(command, e) for e in value))
+            commands[command] = Scope(frozenset(resolve(f"[commands] {command}", e) for e in value))
         else:
-            raise CommandConfigError(f"[commands] {command} must be \"global\" or a list of servers, got {value!r}")
-    return CommandScopes(servers, commands)
+            raise SettingsError(f"[commands] {command} must be \"global\" or a list of servers, got {value!r}")
+
+    key_channels: dict[int, ChannelRule] = {}
+    for server, rule in data.get("key_channels", {}).items():
+        where = f"[key_channels] {server}"
+        if not isinstance(rule, dict) or not isinstance(rule.get("channel"), int):
+            raise SettingsError(f'{where} must look like {{ channel = 123..., message = "Wrong channel" }}')
+        guild_id = resolve(where, int(server) if server.isdigit() else server)
+        key_channels[guild_id] = ChannelRule(rule["channel"], str(rule.get("message", "Wrong channel")))
+
+    skip = data.get("startup_checks", {}).get("skip", [])
+    if not isinstance(skip, list):
+        raise SettingsError("[startup_checks] skip must be a list of servers")
+    skip_checks = frozenset(resolve("[startup_checks] skip", e) for e in skip)
+    return ServerSettings(servers, commands, key_channels, skip_checks)
 
 
-def apply(tree: app_commands.CommandTree, scopes: CommandScopes,
+def apply(tree: app_commands.CommandTree, scopes: ServerSettings,
           missing_ok: frozenset[str] = frozenset()) -> list[str]:
-    """Move every globally added command to the servers commands.toml says it belongs on.
+    """Move every globally added command to the servers servers.toml says it belongs on.
 
     Cogs add their commands globally; this is the single place that decides where they end up.
-    Returns warnings about commands.toml (commands in `missing_ok` may be listed without being loaded).
+    Returns warnings about servers.toml (commands in `missing_ok` may be listed without being loaded).
     """
     warnings: list[str] = []
     loaded = {cmd.name for cmd in tree.get_commands()}
     for name in sorted(scopes.commands.keys() - loaded - missing_ok):
-        warnings.append(f"commands.toml lists /{name}, but no loaded extension provides it")
+        warnings.append(f"servers.toml lists /{name}, but no loaded extension provides it")
 
     for command in tree.get_commands():
         scope = scopes.scope_for(command.name)
         if command.name not in scopes.commands:
-            warnings.append(f"/{command.name} is not in commands.toml; registering it on the "
+            warnings.append(f"/{command.name} is not in servers.toml [commands]; registering it on the "
                             f"'{DEFAULT_SERVER}' server only")
         if scope.is_global:
             log.info("/%s: global", command.name)

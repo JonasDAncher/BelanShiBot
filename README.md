@@ -71,3 +71,5 @@ The /roles command allows any user to enable and disable /key role pings.\
 
 The response message has three buttons, one for each role. Clicking any of them will either enable or disable role pings, depending on whether the user has them "turned" on or off already. An ephemeral confirmation message is sent to the user.\
 ![Disabled tank](/readme_pictures/disabled_tank.jpg)
+## Tests
+The `tests/` folder checks the bot's logic with faked Discord objects (nothing is sent to Discord). Create the separate test database once with `sudo scripts/setup-database.sh --test`, then run `venv/bin/python tests/run_all.py`. The tests only ever use a database whose name ends in `_test`.

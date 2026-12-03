@@ -1,0 +1,37 @@
+# Everything server-specific. Edit this file and restart the bot.
+
+[servers]
+# name = server ID. The names are used below. Keep a server listed even when it has no commands
+# any more: the bot only clears commands from servers it knows about.
+test  = 489890364090744892
+belan = 368116240276914176
+
+
+# Which servers get which slash commands ("push" commands to servers by editing this):
+#
+#   "global"            -> every server the bot is in (can take up to an hour to show up on Discord)
+#   ["test", "belan"]   -> only these servers (names from [servers], or raw server IDs)
+#   []                  -> nowhere (command is turned off)
+#
+# A command that is not listed here is only put on the "test" server, so new features never go live
+# by accident.
+[commands]
+key   = "global"
+roles = "global"
+quiz  = ["test"]
+raid  = ["test"]   # Also needs the database (DB_* in .env)
+keytest = ["test"]  # /key in the newer message format (components-v2 branch)
+
+
+# /key only works in this channel on these servers; elsewhere it replies with `message`.
+# Servers not listed here allow /key in any channel.
+[key_channels]
+test  = { channel = 786705743336046593, message = "Wrong channel, Gala..." }
+belan = { channel = 374937731744268289, message = "Wrong channel, Maya..." }
+
+
+# Servers the bot is in but the startup checks skip (no admin DM about them).
+[startup_checks]
+skip = [
+    570190869609709569,  # Quack's guild: dead, not used
+]
