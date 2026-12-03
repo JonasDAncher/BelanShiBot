@@ -6,6 +6,16 @@ It has a few extra features, such as assigning roles, and even a quiz. However, 
 
 Feel free to knick it, or even make pull requests.
 
+# Setup
+On a Debian/Ubuntu server:
+
+```bash
+git clone https://github.com/JonasDAncher/BelanShiBot.git
+sudo BelanShiBot/scripts/install.sh
+```
+
+The script installs Python and MariaDB, the bot's packages, creates `.env` (it asks for the bot token and, optionally, your Discord user ID for problem DMs), sets up the database and starts the bot as the `belanshibot` service. Run it again any time, e.g. after `git pull` to update: it keeps your settings and data. Which commands go to which servers is set in `servers.toml`.
+
 # How to use.
 
 The bot has 4 commands; [/key](#key), [/raid](#raid), [/roles](#roles), and [/event](#event).
