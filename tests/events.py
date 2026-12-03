@@ -136,27 +136,28 @@ async def main():
     mk = lambda uid, **kw: guild.members.setdefault(uid, FakeMember(uid, guild, **kw))
 
     # ---- Who can create events: admins, plus the one role set with /event config
-    event_role, other_role = FakeRole(name="Raid leader", id=555), FakeRole(name="Officer", id=556)
+    event_role = FakeRole(name="Raid leader", id=555, mention="<@&555>")
+    other_role = FakeRole(name="Officer", id=556, mention="<@&556>")
     plain, host, admin, officer = mk(10), mk(11, roles=[event_role]), mk(12, admin=True), mk(13, roles=[other_role])
     check("no role set: only admins can create events",
           not await allowed(cog, plain) and not await allowed(cog, host) and await allowed(cog, admin))
-    ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci)
-    check("/event config without options shows: only admins", "only admins" in ci.shown[0], ci.shown[0])
-    ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci, role=event_role)
+    async def config(sub, **kw):
+        ci = Interaction(client, admin); ci.guild = guild
+        await sub.callback(cog, ci, **kw)
+        return ci.shown[0]
+    text = await config(Events.config_role, role=event_role)
     check("/event config role: that role can create events", await allowed(cog, host) and not await allowed(cog, officer)
-          and "<@&555> and admins" in ci.shown[0], ci.shown[0])
-    ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci, role=other_role)
+          and "<@&555> and admins" in text, text)
+    await config(Events.config_role, role=other_role)
     check("/event config role again: replaces the role", await allowed(cog, officer) and not await allowed(cog, host))
-    ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci, clear=True)
-    check("/event config clear: only admins again", not await allowed(cog, officer) and await allowed(cog, admin)
-          and "only admins" in ci.shown[0])
+    text = await config(Events.config_clear)
+    check("/event config clear (no options): only admins again", not await allowed(cog, officer) and await allowed(cog, admin)
+          and "Event role removed" in text and "only admins" in text, text)
+    check("/event config role: the role option is required (Discord shows the role list)",
+          Events.config_role._params["role"].required and Events.config_role._params["role"].type.name == "role"
+          and not Events.config_clear._params)
     check("no role is created on the server", roles == [])
-    ci = Interaction(client, admin); ci.guild = guild
-    await Events.config_cmd.callback(cog, ci, role=event_role)  # The host below uses this role
+    await config(Events.config_role, role=event_role)  # The host below uses this role
 
     # ---- Builder
     class Chan(discord.TextChannel):

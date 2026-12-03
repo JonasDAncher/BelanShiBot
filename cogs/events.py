@@ -1,7 +1,6 @@
 """The /event command group, and the background task that handles events starting and ending."""
 import logging
 from datetime import datetime
-from typing import Optional
 
 import discord
 from discord import app_commands
@@ -80,28 +79,30 @@ class Events(commands.GroupCog, group_name="event", group_description="One-off e
         await interaction.response.send_message(
             view=EventBuilderView(interaction.user.id, state, self.service.publish), ephemeral=True)
 
-    # ---------- /event config ----------
-    @app_commands.command(name="config", description="Choose the role that can create events (admins only)")
-    @app_commands.default_permissions(administrator=True)
-    @app_commands.checks.has_permissions(administrator=True)
-    @app_commands.describe(role="Members with this role can create events (admins always can)",
-                           clear="Remove the event role again, so only admins can create events")
-    async def config_cmd(self, interaction: discord.Interaction, role: Optional[discord.Role] = None,
-                         clear: bool = False) -> None:
-        guild = interaction.guild
-        if clear:
-            await self.repo.set_creator_role(guild.id, None)
-            log.info("Event role cleared in %s by %s", guild, interaction.user)
-        elif role is not None:
-            await self.repo.set_creator_role(guild.id, role.id)
-            log.info("Event role set to %s in %s by %s", role, guild, interaction.user)
-        role_id = await self.repo.creator_role(guild.id)
-        who = f"<@&{role_id}> and admins" if role_id else "only admins (no event role set)"
+    # ---------- /event config role | clear (admins only) ----------
+    config_group = app_commands.Group(name="config", description="Choose who can create events (admins only)")
+
+    async def _reply_setting(self, interaction: discord.Interaction, done: str) -> None:
+        role_id = await self.repo.creator_role(interaction.guild_id)
+        who = f"<@&{role_id}> and admins" if role_id else "only admins"
         await interaction.response.send_message(
-            f"**Who can create events:** {who}\n"
-            "-# Set the role with `/event config role:`, or remove it with `/event config clear:True`.",
-            ephemeral=True, allowed_mentions=discord.AllowedMentions.none(),
-        )
+            f"{done}\n**Who can create events:** {who}", ephemeral=True,
+            allowed_mentions=discord.AllowedMentions.none())
+
+    @config_group.command(name="role", description="Set the role whose members can create events (admins always can)")
+    @app_commands.checks.has_permissions(administrator=True)
+    @app_commands.describe(role="Members with this role can create events; replaces an earlier choice")
+    async def config_role(self, interaction: discord.Interaction, role: discord.Role) -> None:
+        await self.repo.set_creator_role(interaction.guild_id, role.id)
+        log.info("Event role set to %s in %s by %s", role, interaction.guild, interaction.user)
+        await self._reply_setting(interaction, f"✅ Event role set to {role.mention}.")
+
+    @config_group.command(name="clear", description="Remove the event role, so only admins can create events")
+    @app_commands.checks.has_permissions(administrator=True)
+    async def config_clear(self, interaction: discord.Interaction) -> None:
+        await self.repo.set_creator_role(interaction.guild_id, None)
+        log.info("Event role cleared in %s by %s", interaction.guild, interaction.user)
+        await self._reply_setting(interaction, "✅ Event role removed.")
 
 
 async def setup(bot: commands.Bot) -> None:

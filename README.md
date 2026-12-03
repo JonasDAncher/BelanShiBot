@@ -76,7 +76,7 @@ The response message has three buttons, one for each role. Clicking any of them 
 
 When the event starts, everyone marked Attending is pinged; when it ends, the buttons are removed. The creator and admins can edit, cancel or delete it with `Options`.
 
-Admins can always create events. They choose one role whose members can create events too with `/event config role:`; `/event config clear:True` removes it again (then only admins can).
+Admins can always create events. They choose one role whose members can create events too with `/event config role` (pick it from the list); `/event config clear` removes it again (then only admins can).
 
 ## Tests
 The `tests/` folder checks the bot's logic with faked Discord objects (nothing is sent to Discord). Create the separate test database once with `sudo scripts/setup-database.sh --test`, then run `venv/bin/python tests/run_all.py`. The tests only ever use a database whose name ends in `_test`.

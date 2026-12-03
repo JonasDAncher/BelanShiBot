@@ -23,7 +23,7 @@ def can_manage(member: discord.Member, event) -> bool:
 class NotEventCreator(app_commands.CheckFailure):
     def __init__(self) -> None:
         super().__init__("Only admins and members with the event role can create events. "
-                         "Admins choose that role with `/event config`.")
+                         "Admins choose that role with `/event config role`.")
 
 
 def event_creator_only():
