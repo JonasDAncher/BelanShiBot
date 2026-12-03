@@ -70,6 +70,10 @@ class Keys(commands.Cog):
     @housekeeping_loop.before_loop
     async def _before_housekeeping(self) -> None:
         await self.bot.wait_until_ready()
+        try:
+            await self.service.retire_old_format()
+        except Exception:
+            log.exception("Retiring old-format key groups failed")
 
     @app_commands.command(name="key", description="Create a group people can join using buttons")
     @app_commands.guild_only()
@@ -85,26 +89,10 @@ class Keys(commands.Cog):
         dps: app_commands.Range[int, 0, 3] = 3,
         time: Optional[app_commands.Range[str, 1, 30]] = None,
     ) -> None:
-        await self._create(interaction, dungeon_name, key_level, tank, healer, dps, time, layout_v2=False)
-
-    @app_commands.command(name="keytest", description="Like /key, in Discord's newer message format (testing)")
-    @app_commands.guild_only()
-    @app_commands.rename(**KEY_RENAMES)
-    @app_commands.describe(**KEY_DESCRIPTIONS)
-    async def keytest(
-        self,
-        interaction: discord.Interaction,
-        dungeon_name: Optional[app_commands.Range[str, 1, 60]] = None,
-        key_level: Optional[app_commands.Range[int, 0, 999]] = None,
-        tank: app_commands.Range[int, 0, 1] = 1,
-        healer: app_commands.Range[int, 0, 1] = 1,
-        dps: app_commands.Range[int, 0, 3] = 3,
-        time: Optional[app_commands.Range[str, 1, 30]] = None,
-    ) -> None:
-        await self._create(interaction, dungeon_name, key_level, tank, healer, dps, time, layout_v2=True)
+        await self._create(interaction, dungeon_name, key_level, tank, healer, dps, time)
 
     async def _create(self, interaction: discord.Interaction, dungeon_name: str | None, key_level: int | None,
-                      tank: int, healer: int, dps: int, time: str | None, *, layout_v2: bool) -> None:
+                      tank: int, healer: int, dps: int, time: str | None) -> None:
         rule = KEY_CHANNEL_RULES.get(interaction.guild_id)
         if rule is not None and interaction.channel_id != rule.channel_id:
             await send_temp(interaction, rule.wrong_channel_message)
@@ -127,7 +115,6 @@ class Keys(commands.Cog):
             creator_name=display_name(interaction.user), dungeon_name=dungeon_name, key_level=key_level, time=time,
             tank=tank, healer=healer, dps=dps, now=datetime.now(timezone.utc),
         )
-        group.layout_v2 = layout_v2
         await self.service.post(interaction, group, roles)
         log.info(
             "NEW KEY #%s: server=%s user=%s dungeon_name=%s key_level=%s tank=%s healer=%s dps=%s time=%s",
@@ -137,10 +124,6 @@ class Keys(commands.Cog):
 
     @key.autocomplete("dungeon_name")
     async def _dungeon_autocomplete(self, interaction: discord.Interaction, current: str):
-        return dungeon_choices(current)
-
-    @keytest.autocomplete("dungeon_name")
-    async def _dungeon_autocomplete_test(self, interaction: discord.Interaction, current: str):
         return dungeon_choices(current)
 
 

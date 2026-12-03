@@ -73,7 +73,7 @@ class KeyGroup:
     lock_message_at: datetime | None = None
     signups: list[KeySignup] = field(default_factory=list)
     flex_users: set[int] = field(default_factory=set)  # Users with Flex mode switched on
-    layout_v2: bool = False         # Posted in Discord's newer message format (/keytest)
+    layout_v2: bool = True          # False only for groups posted as embeds before the switch (retired at startup)
     ping_text: str | None = None    # The "X wants to run ... They need ..." line (part of the body in that format)
 
     @classmethod

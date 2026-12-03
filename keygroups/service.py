@@ -10,10 +10,7 @@ import discord
 from config import GROUP_FULL_REMINDER_DELAY, KEY_GROUP_LIFETIME, LOCK_MESSAGE_LIFETIME
 from models import ClickResult, KeyGroup, Role
 from utils import display_name, send_temp
-from views.key_signup import (
-    FlexOffView, KeyView, build_key_content, build_key_embed, build_key_layout, build_lock_message, key_message,
-    key_title,
-)
+from views.key_signup import FlexOffView, build_key_content, build_key_layout, build_lock_message, key_title
 
 log = logging.getLogger(__name__)
 
@@ -62,12 +59,8 @@ class KeyService:
         await self.store.create(group)
         async with self._lock(group.id):  # A click right after posting waits until the message id is saved
             try:
-                if group.layout_v2:  # The ping line is part of the message body in the newer format
-                    group.ping_text = build_key_content(group, roles)
-                    await interaction.response.send_message(view=build_key_layout(group))
-                else:
-                    await interaction.response.send_message(
-                        content=build_key_content(group, roles), embed=build_key_embed(group), view=KeyView(group))
+                group.ping_text = build_key_content(group, roles)  # Part of the message body in this format
+                await interaction.response.send_message(view=build_key_layout(group))
                 message = await interaction.original_response()
             except discord.HTTPException:
                 await self.store.delete(group.id)
@@ -93,7 +86,7 @@ class KeyService:
                 await send_temp(interaction, role.full_message)
                 return
             await self.store.save(group)
-            await interaction.response.edit_message(**key_message(group))
+            await interaction.response.edit_message(view=build_key_layout(group))
 
         text = {
             ClickResult.JOINED: f"joined as {role.name}",
@@ -226,7 +219,7 @@ class KeyService:
             if not group.locked:
                 group.locked = True
                 await self.store.save(group)
-                await interaction.response.edit_message(**key_message(group))
+                await interaction.response.edit_message(view=build_key_layout(group))
                 sent = await interaction.followup.send(build_lock_message(group), wait=True)
                 group.lock_message_id, group.lock_message_at = sent.id, datetime.now(UTC)
                 await self.store.save(group)
@@ -235,7 +228,7 @@ class KeyService:
                 group.locked = False
                 await self._delete_lock_message(group)
                 await self.store.save(group)
-                await interaction.response.edit_message(**key_message(group))
+                await interaction.response.edit_message(view=build_key_layout(group))
                 await send_temp(interaction, "Run un-locked!\nRole buttons activated.")
                 self._log(group, interaction.user, "un-locked the key.")
 
@@ -251,20 +244,29 @@ class KeyService:
                     await self.store.save(group)
 
         for old in await self.store.created_before(now - timedelta(seconds=KEY_GROUP_LIFETIME)):
-            async with self._lock(old.id):
-                group = await self.store.get(old.id)
-                if group is None:
-                    continue
-                # Remove all buttons (no ping, no message, embed untouched) and stop tracking it
-                if group.message_id is not None:
-                    try:
-                        channel = self.bot.get_channel(group.channel_id) or await self.bot.fetch_channel(group.channel_id)
-                        # The newer format needs a redraw without the buttons; an embed just drops them
-                        retired = {"view": build_key_layout(group, buttons=False)} if group.layout_v2 else {"view": None}
-                        await channel.get_partial_message(group.message_id).edit(**retired)
-                    except discord.HTTPException:
-                        pass
-                await self._delete_lock_message(group)
-                await self.store.delete(group.id)
-            self._forget(old.id)
+            await self._retire(old.id)
             log.info("KEY #%s retired after %s hours", old.id, KEY_GROUP_LIFETIME // 3600)
+
+    async def retire_old_format(self) -> None:
+        """Groups posted as embeds before the switch to the newer format can't be redrawn: retire them."""
+        for old in await self.store.old_format_groups():
+            await self._retire(old.id)
+            log.info("KEY #%s retired: posted in the old message format", old.id)
+
+    async def _retire(self, group_id: int) -> None:
+        """Remove all buttons (no ping, no message, text untouched) and stop tracking the group."""
+        async with self._lock(group_id):
+            group = await self.store.get(group_id)
+            if group is None:
+                return
+            if group.message_id is not None:
+                try:
+                    channel = self.bot.get_channel(group.channel_id) or await self.bot.fetch_channel(group.channel_id)
+                    # The newer format needs a redraw without the buttons; an old embed just drops them
+                    retired = {"view": build_key_layout(group, buttons=False)} if group.layout_v2 else {"view": None}
+                    await channel.get_partial_message(group.message_id).edit(**retired)
+                except discord.HTTPException:
+                    pass
+            await self._delete_lock_message(group)
+            await self.store.delete(group.id)
+        self._forget(group_id)

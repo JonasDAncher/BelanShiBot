@@ -23,7 +23,6 @@ RUNS = [  # (label, file, arguments)
     ("raid_redraw", "raid_redraw.py", []),
     ("raid_names", "raid_names.py", []),
     ("raid_end_roles", "raid_end_roles.py", []),
-    ("key_groups_v2 (/keytest)", "key_groups_v2.py", []),
     ("raid_format_switch", "raid_format_switch.py", []),
     ("startup (database down)", "startup.py", ["nodb"]),
     ("startup", "startup.py", ["db"]),

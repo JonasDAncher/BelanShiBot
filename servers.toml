@@ -20,7 +20,6 @@ key   = "global"
 roles = "global"
 quiz  = ["test"]
 raid  = ["test"]   # Also needs the database (DB_* in .env)
-keytest = ["test"]  # /key in the newer message format (components-v2 branch)
 
 
 # /key only works in this channel on these servers; elsewhere it replies with `message`.

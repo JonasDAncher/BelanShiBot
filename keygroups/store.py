@@ -46,6 +46,9 @@ class MemoryKeyStore:
     async def created_before(self, moment: datetime) -> list[KeyGroup]:
         return [copy.deepcopy(g) for g in self._groups.values() if g.created_at <= moment]
 
+    async def old_format_groups(self) -> list[KeyGroup]:
+        return [copy.deepcopy(g) for g in self._groups.values() if not g.layout_v2]
+
     async def lock_messages_before(self, moment: datetime) -> list[KeyGroup]:
         return [copy.deepcopy(g) for g in self._groups.values()
                 if g.lock_message_id is not None and g.lock_message_at is not None and g.lock_message_at <= moment]
@@ -109,6 +112,10 @@ class DbKeyStore:
 
     async def created_before(self, moment: datetime) -> list[KeyGroup]:
         rows = await self.db.fetchall("SELECT * FROM key_groups WHERE created_at <= %s", (_naive(moment),))
+        return [_group_from_row(r) for r in rows]
+
+    async def old_format_groups(self) -> list[KeyGroup]:
+        rows = await self.db.fetchall("SELECT * FROM key_groups WHERE layout_v2 = 0")
         return [_group_from_row(r) for r in rows]
 
     async def lock_messages_before(self, moment: datetime) -> list[KeyGroup]:

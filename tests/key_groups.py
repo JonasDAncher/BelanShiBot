@@ -1,4 +1,4 @@
-"""End-to-end /key tests with fake Discord objects: DB store and memory store."""
+"""End-to-end /key tests with fake Discord objects (newer message format): DB store and memory store."""
 import asyncio
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -26,6 +26,7 @@ class FakeMessage:
         self.deleted = False
         self.created_at = discord.utils.utcnow()
         self.jump_url = f"https://discord.com/channels/{G}/{CH}/{mid}"
+        self.flags = SimpleNamespace(components_v2=isinstance(view, _ui.LayoutView))
     async def edit(self, *, embed=discord.utils.MISSING, view=discord.utils.MISSING, content=discord.utils.MISSING):
         if embed is not discord.utils.MISSING: self.embed = embed
         if view is not discord.utils.MISSING: self.view = view
@@ -89,24 +90,38 @@ class Interaction:
 
 
 async def click(client, user, message, action):
-    gid = int(message.view.children[0].custom_id.split(":")[1])
+    btns = [b for b, _ in _buttons(message)]
+    gid = int(btns[0].custom_id.split(":")[1])
     inter = Interaction(client, user, message, message.channel)
-    item = next(c for c in message.view.children if c.custom_id == f"key:{gid}:{action}")
+    item = next(c for c in btns if c.custom_id == f"key:{gid}:{action}")
     await item.callback(inter)
     return inter
 
 
+from discord import ui as _ui
+def _buttons(msg):
+    rows = [c for c in msg.view.children if isinstance(c, _ui.ActionRow)] if msg.view else []
+    return [(b, r) for r, row in enumerate(rows) for b in row.children]
 def labels(msg):
-    return [(c.item.label, c.item.row, c.item.disabled) for c in msg.view.children] if msg.view else None
+    out = [(b.item.label, r, b.item.disabled) for b, r in _buttons(msg)]
+    return out or None
+def _texts(msg):
+    out = []
+    for c in msg.view.children:
+        if isinstance(c, _ui.TextDisplay): out.append(c.content)
+        if isinstance(c, _ui.Container): out += [x.content for x in c.children if isinstance(x, _ui.TextDisplay)]
+    return out
+def _desc(msg):
+    return "\n".join(_texts(msg)[1:])
 
 
 def fields(msg):
     """Sections of the embed text under each '## **NAME**' heading."""
     out, current = {}, None
-    for line in msg.embed.description.split("\n"):
+    for line in _desc(msg).split("\n"):
         if line.startswith("## **") and line.endswith("**"):
             current = line[5:-2]; out[current] = []
-        elif current and line.startswith("─"):
+        elif current and (line.startswith("─") or line.startswith("♾️ Flex:")):
             current = None
         elif current and line:
             out[current].append(line)
@@ -115,7 +130,9 @@ def fields(msg):
     return {k: "\n".join(v) for k, v in out.items()}
 
 def title(msg):
-    return msg.embed.description.split("\n")[0]
+    return _texts(msg)[1].split("\n")[0]
+def content(msg):
+    return _texts(msg)[0]
 
 
 async def run(store_kind):
@@ -144,14 +161,15 @@ async def run(store_kind):
 
     # ---- Posting
     msg = await new_key()
-    check(tag + "no dungeon/level = any, made obvious", "**any dungeon** +any" in msg.content and
-          title(msg) == "# Gala wants to run any dungeon +any!", msg.content)
+    check(tag + "posted in the newer format, no embed", isinstance(msg.view, _ui.LayoutView) and msg.embed is None)
+    check(tag + "no dungeon/level = any, made obvious", "**any dungeon** +any" in content(msg) and
+          title(msg) == "# Gala wants to run any dungeon +any!", content(msg))
     check(tag + "button rows", labels(msg) == [("TANK", 0, False), ("HEALER", 0, False), ("DPS", 0, False), ("FLEX", 0, False),
                                                ("CANCEL", 1, False), ("LOCK RUN", 1, False)], str(labels(msg)))
     msg2 = await new_key(dungeon_name="Deadmines", key_level=12, tank=0, dps=2, time="20:00")
     check(tag + "free-text dungeon, reserved roles", title(msg2) == "# Gala wants to run a Deadmines +12 at 20:00!"
           and "❌ *Reserved*" in fields(msg2)["TANK"] and labels(msg2)[0][2] is True, title(msg2))
-    check(tag + "ping line unchanged", msg2.content.endswith("They need @Healer 2 x @DPS"), msg2.content)
+    check(tag + "ping line unchanged", content(msg2).endswith("They need @Healer 2 x @DPS"), content(msg2))
 
     # ---- Flex flow
     a, b, c, d, e, f = (person(i) for i in range(10, 16))
@@ -173,7 +191,7 @@ async def run(store_kind):
     check(tag + "single-role holder can't be bumped", "Tank spot taken" in i.texts()[0] and fields(msg)["TANK"] == "❌ P11")
 
     # Disable flex from the private message: flex off + message removed
-    gid = int(msg.view.children[0].custom_id.split(":")[1])
+    gid = int(_buttons(msg)[0][0].custom_id.split(":")[1])
     off = Interaction(client, a, None, channel)
     await FlexOffButton(gid).callback(off)
     group = await cog.service.store.get(gid)
@@ -194,13 +212,13 @@ async def run(store_kind):
     await click(client, f, msg3, "flex"); await click(client, f, msg3, "tank"); await click(client, f, msg3, "dps")
     i = await click(client, b, msg3, "lock")
     check(tag + "only creator can lock", "did not start" in i.texts()[0])
-    await click(client, creator, msg3, "lock")
+    li = await click(client, creator, msg3, "lock")
     lock_msgs = [m for m in channel.messages.values() if (m.content or "").startswith("Run locked!")]
     check(tag + "locked: role buttons and FLEX greyed out, UN-LOCK shown",
           [x[2] for x in labels(msg3)[:4]] == [True] * 4 and labels(msg3)[5][0] == "UN-LOCK")
     check(tag + "lock message lists Flex player", lock_msgs and "<@15> *(Flex)*" in lock_msgs[-1].content, lock_msgs and lock_msgs[-1].content)
-    gid3 = int(msg3.view.children[0].custom_id.split(":")[1])
-    await cog.service.role_click(Interaction(client, b, msg3, channel), gid3, Role.DPS)
+    gid3 = int(_buttons(msg3)[0][0].custom_id.split(":")[1])
+    r = await cog.service.role_click(Interaction(client, b, msg3, channel), gid3, Role.DPS)
     check(tag + "locked run refuses sign-ups", (await cog.service.store.get(gid3)).holders(Role.DPS)[0].user_id == f.id
           and len((await cog.service.store.get(gid3)).holders(Role.DPS)) == 1)
     await click(client, creator, msg3, "lock")
@@ -213,16 +231,16 @@ async def run(store_kind):
         await click(client, x, msg4, "flex"); await click(client, x, msg4, other); await click(client, x, msg4, "dps")
     racers = [person(40 + k) for k in range(8)]
     await asyncio.gather(*(click(client, r_, msg4, "dps") for r_ in racers))
-    g4 = await cog.service.store.get(int(msg4.view.children[0].custom_id.split(":")[1]))
+    g4 = await cog.service.store.get(int(_buttons(msg4)[0][0].custom_id.split(":")[1]))
     dps_ids = [s.user_id for s in g4.holders(Role.DPS)]
     check(tag + "concurrent clicks: exactly 3 DPS, flexers bumped, nobody lost", len(dps_ids) == 3 and 30 not in dps_ids and 31 not in dps_ids
           and g4.roles_of(30) == {Role.TANK} and g4.roles_of(31) == {Role.HEALER}, f"{dps_ids} {g4.roles_of(30)} {g4.roles_of(31)}")
-    check(tag + "embed matches stored state", fields(msg4)["DPS"].count("❌") == 3 and "Flex" not in fields(msg4)["DPS"])
+    check(tag + "message matches stored state", fields(msg4)["DPS"].count("❌") == 3 and "Flex" not in fields(msg4)["DPS"])
 
     # ---- Restart: a new service on the same storage keeps working (DB) / says gone (memory)
     msg5 = await new_key(dungeon_name="Sanguine Depths", key_level=8)
     await click(client, a, msg5, "flex"); await click(client, a, msg5, "tank"); await click(client, a, msg5, "healer")
-    gid5 = int(msg5.view.children[0].custom_id.split(":")[1])
+    gid5 = int(_buttons(msg5)[0][0].custom_id.split(":")[1])
     new_store = DbKeyStore(db) if store_kind == "db" else MemoryKeyStore()
     client.keys = KeyService(client, new_store)
     i = await click(client, b, msg5, "tank")
@@ -231,13 +249,26 @@ async def run(store_kind):
         check(tag + "after restart: group intact, flex mode kept, click works",
               g5.roles_of(b.id) == {Role.TANK} and g5.roles_of(a.id) == {Role.HEALER} and a.id in g5.flex_users)
     else:
-        check(tag + "after restart without DB: 'no longer active', buttons removed", msg5.view is None
+        check(tag + "after restart without DB: 'no longer active' (newer format keeps its look)", labels(msg5) is not None
               and any("no longer active" in t for t in i.texts()), str(i.texts()))
     client.keys = cog.service  # back to the original
 
+    # ---- Groups posted as embeds before the switch are retired at startup (buttons removed, data dropped)
+    msg_old = await new_key(dungeon_name="Iron Docks", key_level=3)
+    gid_old = int(_buttons(msg_old)[0][0].custom_id.split(":")[1])
+    old = await cog.service.store.get(gid_old)
+    old.layout_v2 = False
+    if store_kind == "db":
+        await db.execute("UPDATE key_groups SET layout_v2 = 0 WHERE id = %s", (gid_old,))
+    else:
+        await cog.service.store.save(old); cog.service.store._groups[gid_old].layout_v2 = False
+    await cog.service.retire_old_format()
+    check(tag + "old-format group retired at startup", msg_old.view is None and await cog.service.store.get(gid_old) is None)
+    check(tag + "new-format groups untouched by that", labels(msg) is not None or await cog.service.store.get(gid) is not None)
+
     # ---- Cancel
     msg6 = await new_key(dungeon_name="The Underrot", key_level=5)
-    gid6 = int(msg6.view.children[0].custom_id.split(":")[1])
+    gid6 = int(_buttons(msg6)[0][0].custom_id.split(":")[1])
     i = await click(client, b, msg6, "cancel")
     check(tag + "only creator can cancel", not msg6.deleted and "did not start" in i.texts()[0])
     await click(client, creator, msg6, "cancel")
@@ -245,15 +276,15 @@ async def run(store_kind):
 
     # ---- Housekeeping: lock messages after their lifetime, groups after 12 h
     msg7 = await new_key(dungeon_name="Maisara Caverns", key_level=11)
-    gid7 = int(msg7.view.children[0].custom_id.split(":")[1])
+    gid7 = int(_buttons(msg7)[0][0].custom_id.split(":")[1])
     await click(client, creator, msg7, "lock")
     lm = [m for m in channel.messages.values() if (m.content or "").startswith("Run locked!")][-1]
     await cog.service.housekeeping(datetime.now(UTC) + timedelta(hours=4))
     check(tag + "old lock message deleted, group kept", lm.deleted and await cog.service.store.get(gid7) is not None)
     still = msg  # first group, made "now"
     await cog.service.housekeeping(datetime.now(UTC) + timedelta(hours=12, minutes=1))
-    check(tag + "after 12 h: all buttons removed silently, embed untouched", msg7.view is None and title(msg7).startswith("# Gala wants")
-          and still.view is None and not msg7.deleted)
+    check(tag + "after 12 h: all buttons removed silently, text kept", labels(msg7) is None and title(msg7).startswith("# Gala wants")
+          and labels(still) is None and not msg7.deleted)
     check(tag + "after 12 h: groups gone from storage", await cog.service.store.get(gid7) is None and await cog.service.store.get(gid) is None)
     if db is not None:
         n = await db.fetchone("SELECT COUNT(*) n FROM key_groups"); s = await db.fetchone("SELECT COUNT(*) n FROM key_signups")

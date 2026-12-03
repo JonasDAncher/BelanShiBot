@@ -95,7 +95,7 @@ class RaidRepository:
         await self.db.execute("UPDATE raid_events SET active = 0 WHERE id = %s", (event_id,))
 
     async def set_message_id(self, event_id: int, message_id: int) -> None:
-        # Every sign-up this version posts is in the newer message format
+        # Every sign-up is posted in the newer message format
         await self.db.execute("UPDATE raid_events SET message_id = %s, layout_v2 = 1 WHERE id = %s",
                               (message_id, event_id))
 

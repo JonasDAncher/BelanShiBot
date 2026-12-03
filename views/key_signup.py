@@ -1,4 +1,4 @@
-"""The sign-up message of a /key group (embed, or the newer message format for /keytest) and its buttons."""
+"""The sign-up message of a /key group (Discord's newer message format) and its buttons."""
 from __future__ import annotations
 
 import re
@@ -10,8 +10,6 @@ from models import DPS_SLOTS, KeyGroup, KeySignup, Role
 
 ROLE_EMOJI = {Role.TANK: "🛡️", Role.HEALER: "💚", Role.DPS: "⚔️"}
 FLEX_EMOJI = "♾️"
-# Separates the role section from the Flex hint. Short enough not to wrap on phones.
-DIVIDER = "─" * 20
 
 
 def _esc(text: str) -> str:
@@ -77,16 +75,8 @@ FLEX_HINT = f"{FLEX_EMOJI} Flex: sign up for several roles"
 PINGS_HINT = "Want to receive pings? Use /roles and pick which!"
 
 
-def build_key_embed(group: KeyGroup) -> discord.Embed:
-    """Everything is in the description: only there can Discord show # / ## heading sizes."""
-    description = "\n".join([f"# {key_title(group)}", group.flavor_text, *_role_lines(group), DIVIDER, FLEX_HINT])
-    embed = discord.Embed(description=description[:4096], color=key_colour(group))
-    embed.set_footer(text=PINGS_HINT)
-    return embed
-
-
 def build_key_layout(group: KeyGroup, *, buttons: bool = True) -> ui.LayoutView:
-    """The same message in Discord's newer format: the ping line on top, a box with the group, then the buttons."""
+    """The ping line on top, a box with the group (divider before the Flex hint), then the two button rows."""
     view = ui.LayoutView(timeout=None)
     if group.ping_text:
         view.add_item(ui.TextDisplay(group.ping_text))
@@ -101,13 +91,6 @@ def build_key_layout(group: KeyGroup, *, buttons: bool = True) -> ui.LayoutView:
         for row in key_button_rows(group):
             view.add_item(ui.ActionRow(*row))
     return view
-
-
-def key_message(group: KeyGroup) -> dict:
-    """Arguments for editing the group's message, in whichever format it was posted."""
-    if group.layout_v2:
-        return {"view": build_key_layout(group)}
-    return {"embed": build_key_embed(group), "view": KeyView(group)}
 
 
 def build_key_content(group: KeyGroup, roles: dict[str, discord.Role]) -> str:
@@ -199,16 +182,6 @@ def key_button_rows(group: KeyGroup) -> list[list[KeyButton]]:
          KeyButton(gid, "flex", label="FLEX", emoji=FLEX_EMOJI, row=0, disabled=locked)],
         [KeyButton(gid, "cancel", label="CANCEL", emoji="❌", row=1), lock],
     ]
-
-
-class KeyView(ui.View):
-    """The buttons under an embed-format group."""
-
-    def __init__(self, group: KeyGroup) -> None:
-        super().__init__(timeout=None)
-        for row in key_button_rows(group):
-            for button in row:
-                self.add_item(button)
 
 
 class FlexOffView(ui.View):

@@ -49,7 +49,7 @@ SCHEMA: tuple[str, ...] = (
         KEY idx_guild (guild_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     """,
-    # Which message format the current sign-up was posted in (1 = newer format, components-v2 branch)
+    # Which message format the current sign-up was posted in (1 = newer format; 0 = embed, reposted at startup)
     """
     ALTER TABLE raid_events ADD COLUMN IF NOT EXISTS layout_v2 TINYINT(1) NOT NULL DEFAULT 0 AFTER message_id
     """,
@@ -79,7 +79,7 @@ SCHEMA: tuple[str, ...] = (
     """
     ALTER TABLE key_groups
         ADD COLUMN IF NOT EXISTS layout_v2 TINYINT(1) NOT NULL DEFAULT 0
-            COMMENT 'Posted in the newer message format' AFTER created_at,
+            COMMENT '0 = embed from before the switch' AFTER created_at,
         ADD COLUMN IF NOT EXISTS ping_text VARCHAR(600) NULL AFTER layout_v2
     """,
     """
